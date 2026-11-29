@@ -1,7 +1,8 @@
-"""Import version-one account exports and Netscape browser bookmarks."""
+"""Import account exports and Netscape browser bookmarks."""
 
 import hashlib
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -25,6 +26,55 @@ router = APIRouter(prefix="/v1", tags=["import"])
 MAX_IMPORT_BYTES = 60 * 1024 * 1024
 MAX_EXPANDED_BYTES = 100 * 1024 * 1024
 MAX_RECORDS = 5000
+RELATION_TYPES = {"related", "supports", "contradicts", "inspired_by", "references"}
+
+
+def parse_context(relationships, annotations, memories, contents):
+    """Validate cross-memory context before any account records are written."""
+    if len(relationships) > MAX_RECORDS * 10 or len(annotations) > MAX_RECORDS * 20:
+        raise ValueError("Too many context records")
+    memory_ids = {str(uuid.UUID(row["id"])) for row in memories}
+    if len(memory_ids) != len(memories):
+        raise ValueError("Duplicate memory ID")
+    content_owners = {str(uuid.UUID(row["id"])): str(uuid.UUID(row["memory_id"])) for row in contents}
+    if len(content_owners) != len(contents):
+        raise ValueError("Duplicate content ID")
+    seen = set()
+    for row in relationships:
+        relation_id = str(uuid.UUID(row["id"]))
+        first, second = str(uuid.UUID(row["from_memory_id"])), str(uuid.UUID(row["to_memory_id"]))
+        if (relation_id in seen or first not in memory_ids or second not in memory_ids or first == second
+                or row.get("relation_type") not in RELATION_TYPES
+                or row.get("provenance") not in {"manual", "reviewed_ai"}
+                or not isinstance(row.get("explanation"), str)
+                or not 1 <= len(row["explanation"]) <= 2000):
+            raise ValueError("Invalid relationship record")
+        seen.add(relation_id)
+    seen.clear()
+    for row in annotations:
+        annotation_id = str(uuid.UUID(row["id"]))
+        memory_id = str(uuid.UUID(row["memory_id"]))
+        content_id = str(uuid.UUID(row["content_id"])) if row.get("content_id") else None
+        kind = row.get("location_kind")
+        start, end = row.get("start_offset"), row.get("end_offset")
+        page = row.get("page_number")
+        if (annotation_id in seen or memory_id not in memory_ids
+                or (kind == "note" and (content_id is not None or page is not None))
+                or (kind == "content" and (not content_id or content_owners.get(content_id) != memory_id))
+                or kind not in {"note", "content"}
+                or type(start) is not int or type(end) is not int or start < 0 or end <= start
+                or (page is not None and (type(page) is not int or page <= 0))
+                or not isinstance(row.get("source_sha256"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", row["source_sha256"])
+                or not isinstance(row.get("quote"), str) or not 1 <= len(row["quote"]) <= 2000
+                or not isinstance(row.get("note"), str) or len(row["note"]) > 2000):
+            raise ValueError("Invalid annotation record")
+        seen.add(annotation_id)
+    for row in [*relationships, *annotations]:
+        for field in ("created_at", "updated_at"):
+            if row.get(field):
+                timestamp(row[field])
+    return {"relationships": relationships, "annotations": annotations}
 
 
 class BookmarkParser(HTMLParser):
@@ -72,12 +122,19 @@ def parse_export(raw: bytes):
             ):
                 raise ValueError("Unsafe export paths")
             manifest = json.loads(archive.read("manifest.json"))
-            if manifest.get("format") != "contextos-account-export" or manifest.get("version") not in {1, 2}:
+            if manifest.get("format") != "contextos-account-export" or manifest.get("version") not in {1, 2, 3}:
                 raise ValueError("Unsupported export version")
             memories = read_jsonl(archive, "memories.jsonl")
             contents = read_jsonl(archive, "contents.jsonl")
             passages = read_jsonl(archive, "passages.jsonl") if "passages.jsonl" in names else []
             assets = read_jsonl(archive, "assets.jsonl")
+            if manifest["version"] == 3 and not {"relationships.jsonl", "annotations.jsonl"}.issubset(names):
+                raise ValueError("Missing context records")
+            relationships = read_jsonl(archive, "relationships.jsonl") if manifest["version"] == 3 else []
+            annotations = read_jsonl(archive, "annotations.jsonl") if manifest["version"] == 3 else []
+            if manifest["version"] == 3 and (manifest.get("relationship_count") != len(relationships)
+                    or manifest.get("annotation_count") != len(annotations)):
+                raise ValueError("Context counts do not match")
             organization = {}
             for entity, (_, join_table, foreign_key, maximum) in TABLES.items():
                 definitions = read_jsonl(archive, f"{entity}.jsonl") if f"{entity}.jsonl" in names else []
@@ -134,7 +191,8 @@ def parse_export(raw: bytes):
                 if len(body) != asset["byte_size"] or hashlib.sha256(body).hexdigest() != asset["sha256"]:
                     raise ValueError("Original checksum mismatch")
                 originals[asset["id"]] = body
-            return memories, contents, passages, assets, originals, organization
+            context = parse_context(relationships, annotations, memories, contents)
+            return memories, contents, passages, assets, originals, organization, context
     except (BadZipFile, KeyError, UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
         raise HTTPException(422, detail=f"Invalid Context OS export: {exc}") from exc
 
@@ -240,7 +298,14 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
             if duplicate:
                 for entity, names in organization.items():
                     add_organization(db, account_id, duplicate["id"], entity, names)
-                return "duplicate", str(duplicate["id"])
+                existing_contents = db.execute("""SELECT id, provenance, version, content_sha256
+                    FROM memory_contents WHERE account_id = %s AND memory_id = %s""",
+                    (account_id, duplicate["id"])).fetchall()
+                content_ids = {source["id"]: target["id"] for source in contents for target in existing_contents
+                    if source["provenance"] == target["provenance"]
+                    and source["version"] == target["version"]
+                    and source["content_sha256"] == target["content_sha256"]}
+                return "duplicate", str(duplicate["id"]), content_ids
             has_extracted = any(c.get("provenance") == "extracted" and c.get("is_active") for c in contents)
             status = (row.get("status", "partial") if kind == "web_page" else
                       row.get("status", "ready") if kind in {"document", "pdf", "image"} and has_extracted else
@@ -314,7 +379,57 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
         for key in keys:
             delete(key)
         raise
-    return "imported", str(memory_id)
+    return "imported", str(memory_id), content_ids
+
+
+def restore_context(account_id, context, memory_map, content_map):
+    restored = {"relationships": 0, "annotations": 0, "context_skipped": 0}
+    with connection() as db:
+        for row in context["relationships"]:
+            first = memory_map.get(row["from_memory_id"])
+            second = memory_map.get(row["to_memory_id"])
+            if not first or not second or first == second:
+                restored["context_skipped"] += 1
+                continue
+            existing = db.execute("""SELECT 1 FROM memory_relationships WHERE account_id = %s
+                AND from_memory_id = %s AND to_memory_id = %s AND relation_type = %s
+                AND explanation = %s AND provenance = %s""",
+                (account_id, first, second, row["relation_type"], row["explanation"],
+                 row["provenance"])).fetchone()
+            if existing:
+                continue
+            db.execute("""INSERT INTO memory_relationships(id, account_id, from_memory_id,
+                to_memory_id, relation_type, explanation, provenance, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (uuid.uuid4(), account_id, first, second, row["relation_type"], row["explanation"],
+                 row["provenance"], timestamp(row.get("created_at")), timestamp(row.get("updated_at"))))
+            restored["relationships"] += 1
+        for row in context["annotations"]:
+            memory_id = memory_map.get(row["memory_id"])
+            content_id = content_map.get(row["content_id"]) if row.get("content_id") else None
+            if not memory_id or (row["location_kind"] == "content" and not content_id):
+                restored["context_skipped"] += 1
+                continue
+            existing = db.execute("""SELECT 1 FROM memory_annotations WHERE account_id = %s
+                AND memory_id = %s AND content_id IS NOT DISTINCT FROM %s::uuid
+                AND location_kind = %s AND source_sha256 = %s AND start_offset = %s
+                AND end_offset = %s AND quote = %s AND page_number IS NOT DISTINCT FROM %s::int
+                AND note = %s""",
+                (account_id, memory_id, content_id, row["location_kind"], row["source_sha256"],
+                 row["start_offset"], row["end_offset"], row["quote"], row.get("page_number"),
+                 row["note"])).fetchone()
+            if existing:
+                continue
+            db.execute("""INSERT INTO memory_annotations(id, account_id, memory_id, content_id,
+                location_kind, source_sha256, start_offset, end_offset, quote, page_number,
+                note, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (uuid.uuid4(), account_id, memory_id, content_id, row["location_kind"],
+                 row["source_sha256"], row["start_offset"], row["end_offset"], row["quote"],
+                 row.get("page_number"), row["note"], timestamp(row.get("created_at")),
+                 timestamp(row.get("updated_at"))))
+            restored["annotations"] += 1
+    return restored
 
 
 @router.post("/import")
@@ -331,7 +446,7 @@ async def import_data(request: Request, format: str = Query(pattern="^(contextos
     if not raw:
         raise HTTPException(422, detail="Import is empty")
     if format == "contextos":
-        memories, contents, passages, assets, originals, organization = parse_export(raw)
+        memories, contents, passages, assets, originals, organization, context = parse_export(raw)
     else:
         try:
             parser = BookmarkParser()
@@ -350,6 +465,7 @@ async def import_data(request: Request, format: str = Query(pattern="^(contextos
                              "source_uri": item["source_uri"], "captured_at": captured})
         contents, passages, assets, originals = [], [], [], {}
         organization = {entity: {"names": [], "assignments": {}} for entity in TABLES}
+        context = {"relationships": [], "annotations": []}
     content_by_memory = {}
     passage_by_memory = {}
     asset_by_memory = {}
@@ -369,16 +485,21 @@ async def import_data(request: Request, format: str = Query(pattern="^(contextos
         for entity, group in organization.items():
             add_organization(db, session["account_id"], None, entity, group["names"])
     report = {"imported": 0, "duplicates": 0, "failed": 0, "items": []}
+    memory_map = {}
+    content_map = {}
     for index, row in enumerate(memories):
         try:
-            state, target_id = import_record(session["account_id"], row,
+            state, target_id, target_contents = import_record(session["account_id"], row,
                 content_by_memory.get(row["id"], []), passage_by_memory.get(row["id"], []),
                 asset_by_memory.get(row["id"], []), originals,
                 {entity: group["assignments"].get(row["id"], []) for entity, group in organization.items()})
+            memory_map[row["id"]] = target_id
+            content_map.update(target_contents)
         except (ValueError, KeyError, TypeError, HTTPException, UnicodeError) as exc:
             state, target_id = "failed", None
             error = exc.detail if isinstance(exc, HTTPException) else str(exc)
         report[{"imported": "imported", "duplicate": "duplicates", "failed": "failed"}[state]] += 1
         report["items"].append({"index": index, "source_id": row.get("id"), "status": state,
                                 "memory_id": target_id, **({"reason": error[:200]} if state == "failed" else {})})
+    report.update(restore_context(session["account_id"], context, memory_map, content_map))
     return {"data": report, "error": None}

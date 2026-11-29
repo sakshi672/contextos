@@ -913,7 +913,7 @@ class PostgresApiTest(unittest.TestCase):
         with source.open(self.base + "/v1/export", timeout=5) as response:
             archive = response.read()
         with ZipFile(BytesIO(archive)) as bundle:
-            self.assertEqual(json.loads(bundle.read("manifest.json"))["version"], 2)
+            self.assertEqual(json.loads(bundle.read("manifest.json"))["version"], 3)
         request = Request(self.base + "/v1/import?format=contextos", data=archive, method="POST",
                           headers={"X-CSRF-Token": target_csrf, "Content-Type": "application/zip"})
         with target.open(request, timeout=5) as response:
@@ -925,6 +925,68 @@ class PostgresApiTest(unittest.TestCase):
         self.assertEqual([item["name"] for item in assigned["tags"]], ["Sky"])
         self.assertEqual([item["name"] for item in assigned["collections"]], ["Favorites"])
         self.assertEqual(len(self.call(target, "/v1/organization")[1]["data"]["collections"]), 2)
+
+    def test_export_import_restores_relationships_and_annotations(self):
+        source, csrf = self.register()
+        target, target_csrf = self.register()
+        first = self.call(source, "/v1/memories", "POST", {
+            "kind": "note", "title": "Question", "user_note": "A useful hypothesis",
+        }, csrf)[1]["data"]["id"]
+        second = self.call(source, "/v1/memories", "POST", {
+            "kind": "snippet", "title": "Evidence", "body": "Page one says daylight matters.",
+        }, csrf)[1]["data"]["id"]
+        self.assertEqual(self.call(source, "/v1/relationships", "POST", {
+            "from_memory_id": first, "to_memory_id": second, "relation_type": "supports",
+            "explanation": "Daylight supports the hypothesis",
+        }, csrf)[0], 201)
+        for memory_id, payload in ((first, {"location_kind": "note", "quote": "useful",
+                    "start_offset": 2, "end_offset": 8, "note": "Question qualifier"}),
+                (second, {"location_kind": "content", "quote": "daylight",
+                    "start_offset": 14, "end_offset": 22, "note": "Source evidence"})):
+            self.assertEqual(self.call(source, f"/v1/memories/{memory_id}/annotations", "POST",
+                                       payload, csrf)[0], 201)
+        with source.open(self.base + "/v1/export", timeout=5) as response:
+            archive = response.read()
+        with ZipFile(BytesIO(archive)) as bundle:
+            manifest = json.loads(bundle.read("manifest.json"))
+            self.assertEqual((manifest["version"], manifest["relationship_count"],
+                              manifest["annotation_count"]), (3, 1, 2))
+            damaged = BytesIO()
+            with ZipFile(damaged, "w") as broken:
+                for name in bundle.namelist():
+                    body = bundle.read(name)
+                    if name == "relationships.jsonl":
+                        row = json.loads(body)
+                        row["to_memory_id"] = str(uuid.uuid4())
+                        body = (json.dumps(row) + "\n").encode()
+                    broken.writestr(name, body)
+        invalid = Request(self.base + "/v1/import?format=contextos", data=damaged.getvalue(),
+                          method="POST", headers={"X-CSRF-Token": target_csrf})
+        with self.assertRaises(HTTPError) as error:
+            target.open(invalid, timeout=5)
+        self.assertEqual(error.exception.code, 422)
+        self.assertEqual(self.call(target, "/v1/memories")[1]["data"]["total"], 0)
+        request = Request(self.base + "/v1/import?format=contextos", data=archive,
+                          method="POST", headers={"X-CSRF-Token": target_csrf,
+                                                  "Content-Type": "application/zip"})
+        with target.open(request, timeout=5) as response:
+            report = json.load(response)["data"]
+        self.assertEqual((report["imported"], report["failed"], report["relationships"],
+                          report["annotations"], report["context_skipped"]), (2, 0, 1, 2, 0), report)
+        mapped = {item["source_id"]: item["memory_id"] for item in report["items"]}
+        relation = self.call(target, "/v1/relationships")[1]["data"]["items"][0]
+        self.assertEqual((relation["from_memory_id"], relation["to_memory_id"],
+                          relation["relation_type"], relation["provenance"]),
+                         (mapped[first], mapped[second], "supports", "manual"))
+        for memory_id in mapped.values():
+            restored = self.call(target, f"/v1/memories/{memory_id}/annotations")[1]["data"]["items"]
+            self.assertEqual(len(restored), 1)
+            self.assertTrue(restored[0]["current"])
+        with target.open(request, timeout=5) as response:
+            repeated = json.load(response)["data"]
+        self.assertEqual((repeated["duplicates"], repeated["relationships"],
+                          repeated["annotations"]), (2, 0, 0), repeated)
+        self.assertEqual(self.call(target, "/v1/relationships")[1]["data"]["total"], 1)
 
     def test_import_rejects_bad_archives_without_creating_records(self):
         user, csrf = self.register()
