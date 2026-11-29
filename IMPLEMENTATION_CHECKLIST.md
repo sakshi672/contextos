@@ -133,12 +133,12 @@ Mark a box `[x]` only when the task is implemented and its stated behavior has b
 - [ ] Complete security review for authentication, authorization, uploads, URL fetching, extension messaging, and AI data flow.
 - [ ] Add rate limits, abuse protection, safe error handling, and monitoring without logging raw private content.
 - [ ] Verify backups and a restore procedure with a test restore.
-- [ ] Include relationships and annotations in account ZIP export/import and verify a round trip.
+- [x] Include relationships and annotations in account ZIP export/import and verify a round trip, including repeated import and malformed cross-reference rejection (live PostgreSQL tests).
 - [ ] Test performance with a representative library size and document practical limits.
 - [ ] Run end-to-end tests for capture, extraction, search, project use, deletion/export, and assistant citations.
 - [ ] Test the extension on supported browser versions and prepare store listing, permissions description, and privacy disclosures.
 - [ ] Prepare production hosting, domain, TLS, database/storage migrations, and deployment/rollback procedure.
-- [ ] Write user help for saving, finding, exporting, deleting, and AI settings.
+- [x] Write user help for saving, finding, exporting, deleting, and AI settings. See [user guide](docs/USER_GUIDE.md).
 - [ ] Update developer setup, run, test, and deployment documentation.
 - [ ] Complete a staging walkthrough of the entire user journey and resolve launch-blocking defects.
 - [ ] **Phase 7 exit:** the deployed staging product meets functional, visual, accessibility, security, and recovery checks; public launch is ready.

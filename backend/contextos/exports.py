@@ -70,6 +70,12 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
             "SELECT memory_id, tag_id FROM memory_tags WHERE account_id = %s ORDER BY memory_id, tag_id",
             (account_id,),
         ).fetchall()
+        relationships = db.execute("""SELECT id, from_memory_id, to_memory_id, relation_type,
+            explanation, provenance, created_at, updated_at FROM memory_relationships
+            WHERE account_id = %s ORDER BY id""", (account_id,)).fetchall()
+        annotations = db.execute("""SELECT id, memory_id, content_id, location_kind, source_sha256,
+            start_offset, end_offset, quote, page_number, note, created_at, updated_at
+            FROM memory_annotations WHERE account_id = %s ORDER BY id""", (account_id,)).fetchall()
 
     EXPORT_ROOT.mkdir(parents=True, exist_ok=True)
     output = EXPORT_ROOT / f"{uuid.uuid4()}.zip"
@@ -85,6 +91,8 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
             write_jsonl(archive, "collection_memories.jsonl", collection_assignments)
             write_jsonl(archive, "tags.jsonl", tags)
             write_jsonl(archive, "memory_tags.jsonl", tag_assignments)
+            write_jsonl(archive, "relationships.jsonl", relationships)
+            write_jsonl(archive, "annotations.jsonl", annotations)
             for asset in assets:
                 source = path_for(asset["object_key"])
                 archive_path = f"originals/{asset['id']}"
@@ -97,7 +105,7 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
                 } | {"path": archive_path})
             write_jsonl(archive, "assets.jsonl", exported_assets)
             archive.writestr("manifest.json", json.dumps({
-                "format": "contextos-account-export", "version": 2,
+                "format": "contextos-account-export", "version": 3,
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "memory_count": len(memories), "content_count": len(contents),
                 "passage_count": len(passages),
@@ -105,6 +113,7 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
                 "project_count": len(projects), "assignment_count": len(assignments),
                 "collection_count": len(collections), "collection_assignment_count": len(collection_assignments),
                 "tag_count": len(tags), "tag_assignment_count": len(tag_assignments),
+                "relationship_count": len(relationships), "annotation_count": len(annotations),
             }, indent=2).encode("utf-8"))
     except BaseException:
         output.unlink(missing_ok=True)

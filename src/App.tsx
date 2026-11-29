@@ -425,16 +425,18 @@ function App({ session, onSignOut }: { session: Session; onSignOut: () => void }
     setImporting(true)
     setError('')
     try {
-      const result = await api<{ imported: number; duplicates: number; failed: number; items: { index: number; status: string; reason?: string }[] }>(`/import?format=${format}`, {
+      const result = await api<{ imported: number; duplicates: number; failed: number; relationships: number; annotations: number; context_skipped: number; items: { index: number; status: string; reason?: string }[] }>(`/import?format=${format}`, {
         method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file,
       })
-      setToast(`Imported ${result.imported} · ${result.duplicates} duplicates · ${result.failed} failed`)
+      setToast(`Imported ${result.imported} memories, ${result.relationships} connections, ${result.annotations} annotations · ${result.duplicates} duplicates · ${result.failed} failed`)
       setPage(0)
       await load(query, filter, 0, sort)
       void refreshOrganization().catch(() => setError('Import finished, but organization could not refresh.'))
       if (result.failed) {
         const firstFailure = result.items.find(item => item.status === 'failed')
         setError(`${result.failed} import item${result.failed === 1 ? '' : 's'} failed. First failure (item ${(firstFailure?.index ?? 0) + 1}): ${firstFailure?.reason ?? 'Unsupported data'}`)
+      } else if (result.context_skipped) {
+        setError(`${result.context_skipped} connection or annotation could not be restored because its memory or saved text was unavailable.`)
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not import file.')
