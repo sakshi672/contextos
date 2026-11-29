@@ -1,20 +1,17 @@
-# Architecture notes
+# Architecture
 
-The current workspace began without application code. The initial implementation is deliberately local so the source and memory workflow can be developed before opening access to public users.
+## Existing implementation
 
-The planned public architecture, capture contract, limits, and data model are in [PHASE_0_SPEC.md](PHASE_0_SPEC.md). This file describes the **current implemented slice**.
+The active web client is React/TypeScript with Vite, using the FastAPI `/v1` API and PostgreSQL. The backend has account-scoped cookie sessions, CSRF-protected writes, migrations, a worker, source storage, keyword search and optional AI routes. A Manifest V3 browser extension has a separate capture-scoped credential. `server/` and SQLite are a retained legacy prototype, not the current web client's backend. See [backend setup](../backend/README.md) and [repository audit](REPOSITORY_AUDIT.md). Existing local data must be preserved.
 
-## Current stack
+## Desktop framework decision
 
-- React and TypeScript with Vite for the web app.
-- Python standard-library HTTP API for the local development server.
-- SQLite with FTS5 for persisted records and keyword search.
-- No paid service, AI provider, or remote storage dependency in the current slice.
+Select **Tauri 2** for the planned Windows-first utility: it reuses the existing React/TypeScript skills and system WebView, while Rust-side commands can isolate native permissions and authenticated network operations. It adds a Rust toolchain and requires WebView2 and Windows build prerequisites, none verified in this environment. Electron would offer a mature JavaScript desktop stack and native integration but bundles Chromium/Node and increases distribution and background resource costs. Exact resource or latency claims require measurement. Validate tray, shortcut, monitor, DPI, focus and credential APIs on Windows before relying on them. Keep platform interfaces independent of the shell.
 
-The browser extension will be a separate Manifest V3 client calling the same API contract as the web app. Before hosted deployment, the server needs account isolation, production authentication, upload storage, background extraction, rate limits, and a production-ready service boundary. The roadmap records those as required work, not optional polish.
+## Phase 1 boundary and proposed contract
 
-## Current data flow
+Desktop should use a **separate revocable desktop credential**, not reuse the capture-only extension token or weaken cookie/CSRF checks. A signed-in web user explicitly creates a short-lived, one-use pairing code. Exchange issues a hashed-at-rest, scoped, expiring desktop credential; the shell keeps its secret in Windows Credential Manager through a maintained native credential-store adapter. A native backend client sends the token only to a configured trusted HTTPS origin (loopback HTTP only for local development). Dedicated server routes enforce read-only search and memory-detail scope and account ownership. Revocation, expiration, logout, errors and unauthorized access require tests. The untrusted renderer receives only narrowly typed commands and never receives raw credentials. This is a design, not an implemented contract. An additive migration is expected for desktop pairings/credentials and scopes; final schema and rollback must be reviewed and tested against a disposable database before use.
 
-The UI sends JSON to `/api/memories`. The API validates a note or HTTP(S) link and writes it to `memories`. A corresponding FTS5 row stores searchable title, note, and URL text. Edits update both rows; deletion removes both. The local database path defaults to `data/context.db`.
+The overlay should render immediately, show connection/authentication state, and use existing ranked search rather than a mock data store. Tray close hides the window; explicit quit exits. Shortcut registration errors must be visible and settings must not silently replace a working registration. Open-source actions permit only validated HTTP(S) URLs. Copy is user initiated. Do not add background capture. Phase 1 is not complete until a live authenticated search works and Windows behavior is manually checked.
 
-The full memory model will expand to retain original files and extracted content separately, capture provenance for each field, support projects and relationships, and distinguish user content from generated content. The current table is not yet the final public schema.
+The existing database and data migration approach remain unchanged. No desktop migration should touch or delete legacy SQLite data. Later phases can add capture, context compilation and temporal memory through additive interfaces; they are not implemented in Phase 1.

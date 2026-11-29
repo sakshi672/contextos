@@ -18,29 +18,16 @@ Phase 0 decisions are in the [product and architecture specification](docs/PHASE
 
 ## Run locally
 
-Requirements: Node.js 22+, npm, Python 3.13+, and Docker Desktop running Linux containers.
+The active web app uses the FastAPI/PostgreSQL backend. Follow [backend setup](backend/README.md) to start PostgreSQL, apply migrations, and run the API and worker; then run `npm.cmd install` and `npm.cmd run dev` (or `npm install` and `npm run dev` on other systems), and open `http://127.0.0.1:5173/`. The development UI proxies `/v1` to port 8766. Do not rerun database initialization against an existing data volume.
 
-1. Install frontend dependencies: `npm.cmd install` on Windows or `npm install` elsewhere.
-2. Create a virtual environment and install backend dependencies: `python -m venv .venv`, then `.venv\Scripts\python -m pip install -r backend\requirements.txt` on Windows.
-3. Generate local settings once: `.venv\Scripts\python -m backend.contextos.local_db init`. If `backend/.env` already exists, keep it; do not reinitialize the password.
-4. Start PostgreSQL and apply migrations: `docker compose --env-file backend/.env up -d postgres`, then `.venv\Scripts\python -m backend.contextos.local_db migrate`.
-5. Start the API in one terminal: `.venv\Scripts\python -m backend.contextos.local_db serve`.
-6. Start the extraction, file-cleanup, and optional embedding worker in another terminal: `.venv\Scripts\python -m backend.contextos.local_db worker`.
-7. Start the web app in a third terminal: `npm.cmd run dev` on Windows or `npm run dev` elsewhere.
-8. Open `http://127.0.0.1:5173/` and create a local account.
-
-To use one-click browser capture, build the extension with `npm.cmd run build:extension` and follow [the extension setup](extension/README.md). Apply the latest database migrations and restart the API before pairing. Do not publish the web app or extension yet.
-
-The FastAPI service listens only on `127.0.0.1:8766`; Vite forwards `/v1` calls to it. New account and memory data is stored in PostgreSQL with pgvector in a named Docker volume and persists across restarts. `data/context.db` and `data/legacy-snapshot.zip` are retained as local backups from the SQLite prototype; the source had zero memories at cutover. Do not expose the development API to the internet; recovery, rate limits, and release security checks remain on the checklist.
-
-See the [FastAPI/PostgreSQL backend notes](backend/README.md) for API and database details. The older `server/` SQLite API is kept only for snapshot and regression reference; the running web app uses PostgreSQL.
+The older `python -m server.app` and `data/context.db` belong to the retained SQLite prototype; they do not serve the current `/v1` web app. Preserve existing databases and snapshots.
 
 ## Verify
 
-- Backend workflow tests: `python -m unittest discover -s tests -v`
-- Frontend type check and production build: `npm.cmd run build` (or `npm run build`)
+- Backend tests: `.venv\Scripts\python -m unittest discover -s tests -v` (the PostgreSQL integration class needs a running configured database).
+- Frontend type check and production build: `npm.cmd run build` (or `npm run build`).
 
-Current manual flow: register, save a link, note, webpage, snippet, image, PDF, or document. Open a memory to inspect its text, add a precise highlight, or connect it to another memory with an explanation. Use **Projects & organization** to create a project, then open its overview for memories, scoped search, timeline, and connections. The sidebar also offers a global timeline and graph/list connection views. Use **Export your data** to download an account-scoped ZIP and **Import data** to restore it or import browser bookmark HTML. Reload and sign back in to check PostgreSQL persistence. For local password recovery, use **Forgot password?** and open the newest link for your account in `data/recovery-outbox/`.
+See the [repository audit](docs/REPOSITORY_AUDIT.md) for current verification limits and the [desktop roadmap](docs/IMPLEMENTATION_ROADMAP.md) for the new product direction.
 
 ## Current limits
 
