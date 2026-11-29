@@ -1,0 +1,7 @@
+# Privacy and security
+
+Explicit user action should govern capture and transfer. No keylogging, silent clipboard monitoring or continuous screen recording. User content and retrieved documents are untrusted data; future model prompts must isolate source content from instructions and enforce permissions independently of model output. Never log credentials or raw memory content as analytics. AI provider use requires informed opt-in and respect for existing settings.
+
+The existing web backend uses HTTP-only session cookies, account ownership checks in search and CSRF validation for writes; these observations are not a security audit. The extension token is capture-scoped. Desktop access requires separate scoped, revocable credentials, operating-system-backed secret storage, trusted-origin restrictions, and tests for isolation, expiration, revocation and unauthorized access. Restrict renderer IPC, navigation and opening external URLs; avoid exposing a local unrestricted HTTP service. Use HTTPS except explicitly configured loopback development. Never include credentials in source or logs.
+
+Future capture needs private mode, application exclusions, data minimization and explicit permission indicators. Future compiler output needs preview, redaction, destination and scope disclosure, and approval before transfer. Export, deletion and retention must cover original content, versions and derived data; review backup retention separately. Verify deletion behavior against a live isolated database before making guarantees.

@@ -1,0 +1,5 @@
+# Evaluation plan
+
+Phase 1: test shortcut conflict and settings logic, authenticated desktop search and account isolation, session expiry/revocation, backend failures, URL handling, clipboard action, and absence of unsolicited capture. Manually verify Windows 10/11 tray lifecycle, global shortcut, focus restoration, display placement, high DPI, keyboard interaction and secure credential storage. Measure warm overlay opening at p95 on a named machine; the under-250-ms goal is a target, not a measured result.
+
+Phase 3: on a versioned, synthetic or explicitly consented corpus compare the compiler with keyword, semantic top-k, hybrid retrieval and naive concatenation. Record task coverage, irrelevant and superseded inclusion, citation correctness, token usage, latency, privacy-policy violations and downstream outcomes where measurable. Preserve benchmark fixtures and methods, distinguish retrieval from generated claims, and report uncertainty. No claim of superiority without supporting results. No raw personal content in analytics.
