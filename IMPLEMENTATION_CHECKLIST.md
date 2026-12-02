@@ -125,10 +125,13 @@ Active context awareness, the Context Compiler, context injection, and decision,
 
 Session capture, Resume, project state, and interruption recovery.
 
-- [ ] Work sessions: explicit start/stop or snapshot of the memories, sources, decisions, and open questions involved in a stretch of work.
-- [ ] Resume: reopen a project or session with a summary of where the user left off, recent decisions, and next steps.
+- [x] Work sessions ([migration 0018](backend/migrations/0018_work_sessions.sql), [API](backend/contextos/sessions.py)): explicit checkpoints with objective, why, reason, done, open questions, problems, next steps, user-typed resources (http(s) links or plain-text paths, never read by the server), and links to memories; list, edit, end, delete; Checkpoint in the header and on project pages; included in export version 6 and deleted with the memory. See [session tests](tests/test_sessions.py). Checked in headless Chrome; screenshots in the git-ignored `.preview/step8/`.
+- [x] Resume: a deterministic, cited reconstruction of the latest session (what, why, done, problem, decisions changed since the previous session, unresolved items, resources, next steps, memories added since) per project, with links that open only on click, a Home “Resume <project>” banner, and a “Where you left off” section in compiled context packets. See [session tests](tests/test_sessions.py). Checked in headless Chrome; screenshots in the git-ignored `.preview/step8/`.
+- [ ] Desktop palette Resume (`Ctrl+Shift+J`) and checkpoint form — written, verifiable only once the desktop shell builds.
+- [ ] Optional AI session summary (labelled as generated).
 - [ ] Project state: a current-state view per project built from active decisions, open questions, and tasks.
-- [ ] Interruption recovery: restore supported sources and context after a break, with clear limits on what can be reopened.
+- [x] Interruption recovery v1: quick checkpoints before meetings, breaks, switches, or the end of the day, and a reconstruction that states it does not restore application state or unsaved work. Reopening is limited to clicking saved web links.
+- [ ] Reopening local files, folders, or workspaces from the desktop app.
 
 ## 5. Advanced intelligence
 
