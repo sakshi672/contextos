@@ -47,7 +47,7 @@ TIME_COLUMNS = {"decided_at", "review_at", "confirmed_at", "created_at", "update
                 "effective_from", "effective_to"}
 
 
-PACKET_SECTIONS = {"corrections", "confirmed_decisions", "rejected_alternatives", "constraints", "preferences",
+PACKET_SECTIONS = {"session_handoff", "corrections", "confirmed_decisions", "rejected_alternatives", "constraints", "preferences",
                    "conflicts", "open_questions", "assumptions", "evidence", "proposals"}
 TRUST_LABELS = {"confirmed", "evidence", "historical", "proposal", "conflict"}
 EXCLUSIONS = {None, "superseded", "duplicate", "over_budget", "unconfirmed", "out_of_scope", "inactive"}
@@ -80,6 +80,38 @@ def parse_packets(packets, items, memories):
                 or not isinstance(row.get("reason"), str) or not 1 <= len(row["reason"]) <= 500
                 or type(row.get("ordinal")) is not int or row["ordinal"] < 0 or type(row.get("included")) is not bool):
             raise ValueError("Invalid context packet item")
+
+
+SESSION_REASONS = {"meeting", "task_switch", "end_of_day", "break", "project_switch", "other"}
+RESOURCE_KINDS = {"url", "file", "folder", "document", "ai_conversation", "workspace"}
+
+
+def parse_work_sessions(work, memories):
+    """Validate exported work sessions, their resources, and their memory links."""
+    types = {str(uuid.UUID(row["id"])): row.get("memory_type", "content") for row in memories}
+    sessions = set()
+    for row in work["sessions"]:
+        memory_id = str(uuid.UUID(row["memory_id"]))
+        if (types.get(memory_id) != "session" or memory_id in sessions
+                or not isinstance(row.get("objective"), str) or not 1 <= len(row["objective"]) <= 2000
+                or row.get("checkpoint_reason") not in SESSION_REASONS
+                or any(not isinstance(row.get(key), list) or not all(isinstance(value, str) for value in row[key])
+                       for key in ("completed", "open_questions", "unresolved_problems", "next_steps"))):
+            raise ValueError("Invalid work session record")
+        timestamp(row["started_at"])
+        if row.get("ended_at"):
+            timestamp(row["ended_at"])
+        sessions.add(memory_id)
+    for row in work["resources"]:
+        value = row.get("value")
+        if (str(uuid.UUID(row["session_id"])) not in sessions or row.get("kind") not in RESOURCE_KINDS
+                or not isinstance(value, str) or not 1 <= len(value) <= 4000
+                or (row["kind"] in ("url", "ai_conversation") and not value.lower().startswith(("http://", "https://")))):
+            raise ValueError("Invalid session resource")
+    for row in work["links"]:
+        if (str(uuid.UUID(row["session_id"])) not in sessions or str(uuid.UUID(row["memory_id"])) not in types
+                or row.get("role") not in {"worked_on", "decided", "referenced"}):
+            raise ValueError("Invalid session link")
 
 
 def parse_memory_model(memories, typed_rows):
@@ -263,6 +295,17 @@ def parse_export(raw: bytes):
                         or manifest.get("context_packet_item_count") != len(packet_items)):
                     raise ValueError("Context packet counts do not match")
                 parse_packets(packets, packet_items, memories)
+            work = {"sessions": [], "resources": [], "links": []}
+            if manifest["version"] >= 6:
+                for key, file in (("sessions", "work_sessions"), ("resources", "session_resources"), ("links", "session_memories")):
+                    if f"{file}.jsonl" not in names:
+                        raise ValueError("Missing work session records")
+                    work[key] = read_jsonl(archive, f"{file}.jsonl")
+                if (manifest.get("work_session_count") != len(work["sessions"])
+                        or manifest.get("session_resource_count") != len(work["resources"])
+                        or manifest.get("session_memory_count") != len(work["links"])):
+                    raise ValueError("Work session counts do not match")
+                parse_work_sessions(work, memories)
             if has_context and (manifest.get("relationship_count") != len(relationships)
                     or manifest.get("annotation_count") != len(annotations)):
                 raise ValueError("Context counts do not match")
@@ -325,6 +368,7 @@ def parse_export(raw: bytes):
             context = parse_context(relationships, annotations, memories, contents)
             context["details"] = details
             context["packets"], context["packet_items"] = packets, packet_items
+            context["work"] = work
             # Keyed by the archive's own ID spelling, matching how imported memories are mapped.
             context["supersessions"] = {row["id"]: row["superseded_by"]
                                         for row in memories if row.get("superseded_by")}
@@ -566,7 +610,8 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
 
 
 def restore_context(account_id, context, memory_map, content_map):
-    restored = {"relationships": 0, "annotations": 0, "supersessions": 0, "context_packets": 0, "context_skipped": 0}
+    restored = {"relationships": 0, "annotations": 0, "supersessions": 0, "context_packets": 0, "work_sessions": 0,
+                "context_skipped": 0}
     with connection() as db:
         for row in context["relationships"]:
             first = memory_map.get(row["from_memory_id"])
@@ -640,6 +685,34 @@ def restore_context(account_id, context, memory_map, content_map):
             db.execute("""UPDATE memories SET superseded_by = %s, currency = 'superseded'
                 WHERE id = %s AND account_id = %s""", (target_new, target_old, account_id))
             restored["supersessions"] += 1
+        work = context.get("work", {"sessions": [], "resources": [], "links": []})
+        for row in work["sessions"]:
+            target = memory_map.get(row["memory_id"])
+            if not target or db.execute("SELECT 1 FROM memory_sessions WHERE memory_id = %s", (target,)).fetchone():
+                continue
+            project = db.execute("SELECT id FROM projects WHERE account_id = %s AND lower(name) = lower(%s)",
+                                 (account_id, row.get("project_name"))).fetchone() if row.get("project_name") else None
+            started = timestamp(row["started_at"])
+            ended = timestamp(row["ended_at"]) if row.get("ended_at") else None
+            db.execute("""INSERT INTO memory_sessions (memory_id, account_id, project_id, objective, purpose, started_at, ended_at,
+                checkpoint_reason, summary, completed, open_questions, unresolved_problems, next_steps, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (target, account_id, project["id"] if project else None, row["objective"], row.get("purpose") or "",
+                 started, ended if ended is None or ended >= started else started, row["checkpoint_reason"],
+                 row.get("summary") or "", *(json.dumps(row[key]) for key in ("completed", "open_questions",
+                 "unresolved_problems", "next_steps")), timestamp(row.get("created_at")), timestamp(row.get("updated_at"))))
+            for resource in (item for item in work["resources"] if item["session_id"] == row["memory_id"]):
+                db.execute("""INSERT INTO session_resources (id, account_id, session_id, kind, value, title, ordinal)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)""", (uuid.uuid4(), account_id, target, resource["kind"],
+                    resource["value"], (resource.get("title") or "")[:240], int(resource.get("ordinal") or 0)))
+            for link in (item for item in work["links"] if item["session_id"] == row["memory_id"]):
+                linked = memory_map.get(link["memory_id"])
+                if not linked or linked == target:
+                    restored["context_skipped"] += 1
+                    continue
+                db.execute("""INSERT INTO session_memories (account_id, session_id, memory_id, role) VALUES (%s, %s, %s, %s)
+                    ON CONFLICT DO NOTHING""", (account_id, target, linked, link["role"]))
+            restored["work_sessions"] += 1
         # Packets import as drafts: approval (and its secret check) belongs to the receiving account.
         for packet in context.get("packets", []):
             created = timestamp(packet.get("created_at"))

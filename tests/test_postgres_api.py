@@ -913,7 +913,7 @@ class PostgresApiTest(unittest.TestCase):
         with source.open(self.base + "/v1/export", timeout=5) as response:
             archive = response.read()
         with ZipFile(BytesIO(archive)) as bundle:
-            self.assertEqual(json.loads(bundle.read("manifest.json"))["version"], 5)
+            self.assertEqual(json.loads(bundle.read("manifest.json"))["version"], 6)
         request = Request(self.base + "/v1/import?format=contextos", data=archive, method="POST",
                           headers={"X-CSRF-Token": target_csrf, "Content-Type": "application/zip"})
         with target.open(request, timeout=5) as response:
@@ -950,7 +950,7 @@ class PostgresApiTest(unittest.TestCase):
         with ZipFile(BytesIO(archive)) as bundle:
             manifest = json.loads(bundle.read("manifest.json"))
             self.assertEqual((manifest["version"], manifest["relationship_count"],
-                              manifest["annotation_count"]), (5, 1, 2))
+                              manifest["annotation_count"]), (6, 1, 2))
             damaged = BytesIO()
             with ZipFile(damaged, "w") as broken:
                 for name in bundle.namelist():

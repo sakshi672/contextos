@@ -16,7 +16,7 @@ from .storage import path_for
 
 router = APIRouter(prefix="/v1", tags=["export"])
 EXPORT_ROOT = Path(__file__).resolve().parents[2] / "data" / "exports"
-EXPORT_VERSION = 5
+EXPORT_VERSION = 6
 # Archive file name -> detail table for typed memories (added in version 4).
 TYPED_TABLES = {"decisions": "memory_decisions", "corrections": "memory_corrections",
                 "preferences": "memory_preferences"}
@@ -94,6 +94,15 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
             exclusion_reason, user_edited, reason, trust_label, score, estimated_tokens, ordinal
             FROM context_packet_items WHERE account_id = %s ORDER BY packet_id, section, ordinal, id""",
             (account_id,)).fetchall()
+        work_sessions = db.execute("""SELECT s.memory_id, pr.name AS project_name, s.objective, s.purpose, s.started_at,
+            s.ended_at, s.checkpoint_reason, s.summary, s.completed, s.open_questions, s.unresolved_problems, s.next_steps,
+            s.created_at, s.updated_at FROM memory_sessions s
+            LEFT JOIN projects pr ON pr.id = s.project_id AND pr.account_id = s.account_id
+            WHERE s.account_id = %s ORDER BY s.memory_id""", (account_id,)).fetchall()
+        session_resources = db.execute("""SELECT session_id, kind, value, title, ordinal FROM session_resources
+            WHERE account_id = %s ORDER BY session_id, ordinal""", (account_id,)).fetchall()
+        session_links = db.execute("""SELECT session_id, memory_id, role FROM session_memories
+            WHERE account_id = %s ORDER BY session_id, memory_id, role""", (account_id,)).fetchall()
         for rows in typed.values():
             for row in rows:
                 row.pop("account_id", None)
@@ -119,6 +128,9 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
                 write_jsonl(archive, f"{name}.jsonl", rows)
             write_jsonl(archive, "context_packets.jsonl", packets)
             write_jsonl(archive, "context_packet_items.jsonl", packet_items)
+            write_jsonl(archive, "work_sessions.jsonl", work_sessions)
+            write_jsonl(archive, "session_resources.jsonl", session_resources)
+            write_jsonl(archive, "session_memories.jsonl", session_links)
             for asset in assets:
                 source = path_for(asset["object_key"])
                 archive_path = f"originals/{asset['id']}"
@@ -143,6 +155,8 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
                 "decision_count": len(typed["decisions"]), "correction_count": len(typed["corrections"]),
                 "preference_count": len(typed["preferences"]),
                 "context_packet_count": len(packets), "context_packet_item_count": len(packet_items),
+                "work_session_count": len(work_sessions), "session_resource_count": len(session_resources),
+                "session_memory_count": len(session_links),
             }, indent=2).encode("utf-8"))
     except BaseException:
         output.unlink(missing_ok=True)

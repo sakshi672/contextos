@@ -30,9 +30,10 @@ MAX_ITEM_CHARS = 1200
 TEXT_PROVENANCE = "('source', 'user', 'extracted')"
 
 # Order in which sections appear in the packet (vision §25). Empty sections are omitted.
-SECTIONS = ["corrections", "confirmed_decisions", "rejected_alternatives", "constraints", "preferences",
+SECTIONS = ["session_handoff", "corrections", "confirmed_decisions", "rejected_alternatives", "constraints", "preferences",
             "conflicts", "open_questions", "assumptions", "evidence", "proposals"]
 SECTION_TITLES = {
+    "session_handoff": "Where you left off",
     "corrections": "Relevant corrections", "confirmed_decisions": "Confirmed decisions",
     "rejected_alternatives": "Rejected alternatives", "constraints": "Constraints",
     "preferences": "Applicable preferences", "conflicts": "Conflicting evidence",
@@ -40,7 +41,7 @@ SECTION_TITLES = {
     "evidence": "Relevant sources", "proposals": "Unconfirmed proposals (not yet approved by you)",
 }
 # Base priority per section; evidence adds its normalised retrieval score.
-PRIORITY = {"corrections": 100, "confirmed_decisions": 90, "conflicts": 85, "constraints": 80,
+PRIORITY = {"session_handoff": 75, "corrections": 100, "confirmed_decisions": 90, "conflicts": 85, "constraints": 80,
             "rejected_alternatives": 70, "preferences": 60, "open_questions": 50, "assumptions": 45, "evidence": 30, "proposals": 20}
 # Always kept when they fit the budget, before anything else is considered.
 PROTECTED = {"corrections", "confirmed_decisions"}
@@ -104,7 +105,8 @@ def _scope_sql(project_id, restrict_ids) -> tuple[str, tuple]:
 def retrieve_evidence(db, account_id, objective: str, project_id, restrict_ids, vector, limit: int) -> list[dict]:
     """Rank passages and memory text for the objective (keyword; plus vectors when given), fused by rank."""
     scope, scope_params = _scope_sql(project_id, restrict_ids)
-    typed = " AND m.memory_type IN ('content', 'session')"
+    # Typed memories (and work sessions) are added by their own steps, not as raw evidence.
+    typed = " AND m.memory_type = 'content'"
     words = re.findall(r"[A-Za-z0-9]+", objective)
     candidates: dict[tuple, dict] = {}
     scores: dict[tuple, float] = {}
@@ -295,6 +297,21 @@ def collect_items(db, account_id, objective: str, project_id, project_name, rest
             elif pending and not include_proposals:
                 item.exclude("unconfirmed")
             items.append(item)
+
+    # Where the latest work session in this project left off (the user's own checkpoint).
+    if project_id:
+        restrict_session = " AND s.project_id = ANY(%s::uuid[])" if restrict_ids is not None else ""
+        session = db.execute(f"""SELECT s.memory_id, s.started_at, s.next_steps, s.open_questions, s.unresolved_problems, m.title
+            FROM memory_sessions s JOIN memories m ON m.id = s.memory_id AND m.account_id = s.account_id
+            WHERE s.account_id = %s AND s.project_id = %s{restrict_session}
+            ORDER BY s.started_at DESC, s.memory_id DESC LIMIT 1""",
+            (account_id, project_id, *(([str(value) for value in restrict_ids],) if restrict_ids is not None else ()))).fetchone()
+        if session:
+            when = session["started_at"].strftime("%d %b %Y")
+            for key, prefix in (("next_steps", "Next step"), ("open_questions", "Open question"), ("unresolved_problems", "Unresolved problem")):
+                for value in session[key]:
+                    items.append(Item("session_handoff", str(session["memory_id"]), session["title"], _clip(f"{prefix}: {value}"),
+                                      f"from your work-session checkpoint of {when}", "confirmed"))
 
     # Open questions, assumptions, and tasks in scope.
     open_scope = f"({scope.removeprefix(' AND ')})" if project_id else "m.id = ANY(%s::uuid[])"

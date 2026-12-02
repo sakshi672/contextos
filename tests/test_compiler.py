@@ -314,7 +314,7 @@ class CompilerTest(unittest.TestCase):
             archive = response.read()
         with ZipFile(BytesIO(archive)) as bundle:
             manifest = json.loads(bundle.read("manifest.json"))
-        self.assertEqual((manifest["version"], manifest["context_packet_count"]), (5, 1))
+        self.assertEqual((manifest["version"], manifest["context_packet_count"]), (6, 1))
         target, target_csrf = self.register()
         request = Request(self.base + "/v1/import?format=contextos", data=archive, method="POST",
                           headers={"X-CSRF-Token": target_csrf, "Content-Type": "application/zip"})
