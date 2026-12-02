@@ -2,7 +2,21 @@
 
 A tray utility with a keyboard-first palette: **Recall** (search and preview), **Remember** (save a note or text you paste yourself), **Resume** (where you left off, plus a quick checkpoint form), **Compile** (build a context packet, review it, then copy it as Markdown), and **Settings**. It never captures in the background, monitors the clipboard, logs keys, or records the screen. Every capture is something you type or paste and confirm.
 
-> **Status (2 December 2026):** the Rust shell is written but has **not been compiled or run**. The development machine has no Rust toolchain or MSVC build tools, and installing system software was not approved. The palette UI type-checks, builds (`npm run desktop:build`), and renders in a normal browser, where it shows "Preview only" because the Rust commands are missing. Expect compile fixes on the first `cargo` build.
+> **Status (3 December 2026):** built and run on Windows 11 with Rust 1.100.1 (stable MSVC), Visual Studio 2022 Build Tools 17.14 (MSVC 14.44, Windows SDK 10.0.26100), WebView2 158, and the project-local Tauri CLI 2.13.0. The Rust shell compiled without errors or warnings on its first build. `tauri build` produced `Context OS_0.1.0_x64_en-US.msi` (4.7 MiB) and `Context OS_0.1.0_x64-setup.exe` (3.2 MiB); neither was installed.
+>
+> **Checked automatically on the running app** (palette driven through WebView2 DevTools, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…`; window and keys through Win32 calls):
+> - `Ctrl+Shift+Space` shows and focuses the palette; `Esc` hides it; closing the window hides it while the process keeps running.
+> - Pairing with a code from the web app works, and the credential appears in Credential Manager.
+> - The palette DOM and storage never contain the token, and the webview made no requests to the API.
+> - Recall search and preview, Remember save, and private mode blocking capture all work.
+> - Compile works; copy stays disabled until the review box is ticked, and the copied Markdown has numbered sources.
+> - Resume and a palette checkpoint work.
+> - Autostart adds and removes its `HKCU\…\Run` entry.
+> - `open_url` refuses `file:` and `javascript:` links.
+> - Unpair revokes the token and removes the credential.
+> - With another process holding `Ctrl+Shift+Space`, the app shows a conflict message and keeps its other shortcuts; reassigning a shortcut to a taken combination keeps the old one.
+>
+> **Still needs a person at the screen:** clicking the tray menu items (Open, Pause capture, Quit), multi-monitor placement, display scaling at 125–200%, and whether focus returns to the previous app after `Esc`. In `tauri dev`, the first window load can occasionally race the Vite dev server and show a blank palette; reloading fixes it. Release builds embed the UI, so this does not apply there.
 
 ## How it fits together
 
@@ -27,7 +41,7 @@ A tray utility with a keyboard-first palette: **Recall** (search and preview), *
 2. **Visual Studio 2022 Build Tools** with the **"Desktop development with C++"** workload (MSVC v143 and a Windows 10/11 SDK).
 3. **Microsoft Edge WebView2 Runtime.** It is already installed on this machine (version 158).
 4. **Node.js 20+.** This machine has 22.14.
-5. **Tauri CLI**, either project-local (`npm install --save-dev @tauri-apps/cli@^2`) or run on demand (`npx @tauri-apps/cli@^2 …`).
+5. **Tauri CLI**: already a project dev dependency (`@tauri-apps/cli` 2.x), so `npm install` provides it. `tauri build` downloads WiX and NSIS into its own cache the first time it bundles.
 
 ## Build and run
 
@@ -36,8 +50,9 @@ From the repository root:
 ```
 npm install
 npm run desktop:build              # palette UI only (works without Rust)
-npx @tauri-apps/cli@^2 dev --config desktop/src-tauri/tauri.conf.json
-npx @tauri-apps/cli@^2 build --config desktop/src-tauri/tauri.conf.json
+cd desktop
+npx tauri dev        # palette dev server + debug app
+npx tauri build      # release exe + MSI + NSIS installer in src-tauri/target/release/bundle
 ```
 
 You can also run the Tauri commands from `desktop/src-tauri` with `cargo tauri dev` after installing the CLI. `dev` starts the palette dev server on port 5174. For a local server, run the API (`python -m backend.contextos.local_db serve`, port 8766), then pair using a code from the web app (Settings → Access tokens → Pair desktop app).
