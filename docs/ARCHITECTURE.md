@@ -2,7 +2,7 @@
 
 ## Existing implementation
 
-The active web client is React/TypeScript with Vite, using the FastAPI `/v1` API and PostgreSQL. The backend has account-scoped cookie sessions, CSRF-protected writes, migrations, a worker, source storage, keyword search and optional AI routes. A Manifest V3 browser extension has a separate capture-scoped credential. `server/` and SQLite are a retained legacy prototype, not the current web client's backend. See [backend setup](../backend/README.md) and [repository audit](REPOSITORY_AUDIT.md). Existing local data must be preserved.
+The active web client is React/TypeScript with Vite, using the FastAPI `/v1` API and PostgreSQL. The backend has account-scoped cookie sessions, CSRF-protected writes, migrations, a worker, source storage, keyword search and optional AI routes. A Manifest V3 browser extension has a separate capture-scoped credential. The original SQLite prototype code has been removed; its database file and read-only snapshot are kept in `data/`. See [backend setup](../backend/README.md) and [repository audit](REPOSITORY_AUDIT.md). Existing local data must be preserved. Product direction is in the [product vision](PRODUCT_VISION.md) and build status in the [implementation checklist](../IMPLEMENTATION_CHECKLIST.md).
 
 ## Desktop framework decision
 
