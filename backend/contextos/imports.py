@@ -11,11 +11,14 @@ from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 from zipfile import BadZipFile, ZipFile
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from .auth import write_session
 from .database import connection
-from .memories import clean_title, source_domain
+from .exploration import RELATION_TYPES
+from .exports import EXPORT_VERSION, TYPED_TABLES
+from .memories import OPEN_TYPES, clean_title, source_domain
 from .organization import TABLES, cleaned_name
 from .storage import delete, object_key, path_for
 from .uploads import valid_image
@@ -26,7 +29,75 @@ router = APIRouter(prefix="/v1", tags=["import"])
 MAX_IMPORT_BYTES = 60 * 1024 * 1024
 MAX_EXPANDED_BYTES = 100 * 1024 * 1024
 MAX_RECORDS = 5000
-RELATION_TYPES = {"related", "supports", "contradicts", "inspired_by", "references"}
+MEMORY_TYPES = {"content", "decision", "correction", "preference", "question", "assumption", "task", "session"}
+CURRENCIES = {"current", "superseded", "outdated", "historical"}
+# Detail columns restored for each typed memory; account and type come from the import itself.
+TYPED_COLUMNS = {
+    "decision": ("statement", "reasoning", "alternatives", "rejected_alternatives", "assumptions", "constraints",
+                 "status", "origin", "decided_at", "review_at", "expected_outcome", "actual_outcome",
+                 "confirmed_at", "created_at", "updated_at"),
+    "correction": ("original_statement", "corrected_statement", "scope", "scope_ref", "applicability",
+                   "expires_at", "confirmation", "origin", "enabled", "confirmed_at", "created_at", "updated_at"),
+    "preference": ("statement", "category", "scope", "scope_ref", "effective_from", "effective_to",
+                   "confirmation", "origin", "enabled", "confirmed_at", "created_at", "updated_at"),
+}
+TYPED_FILES = {"decision": "decisions", "correction": "corrections", "preference": "preferences"}
+JSON_COLUMNS = {"alternatives", "rejected_alternatives", "assumptions", "constraints"}
+TIME_COLUMNS = {"decided_at", "review_at", "confirmed_at", "created_at", "updated_at", "expires_at",
+                "effective_from", "effective_to"}
+
+
+def parse_memory_model(memories, typed_rows):
+    """Validate memory types, temporal fields, supersession, and typed detail rows."""
+    by_id = {}
+    for row in memories:
+        memory_id = str(uuid.UUID(row["id"]))
+        memory_type = row.get("memory_type", "content")
+        currency = row.get("currency", "current")
+        open_state = row.get("open_state")
+        if (memory_type not in MEMORY_TYPES or currency not in CURRENCIES
+                or (memory_type != "content" and row.get("kind") != "note")
+                or (memory_type in OPEN_TYPES) != (open_state is not None)
+                or open_state not in (None, "open", "resolved")):
+            raise ValueError("Invalid memory type or temporal status")
+        for field in ("valid_from", "valid_to"):
+            if row.get(field):
+                timestamp(row[field])
+        by_id[memory_id] = row
+    successor = {}
+    for memory_id, row in by_id.items():
+        if row.get("superseded_by"):
+            newer = str(uuid.UUID(row["superseded_by"]))
+            if newer == memory_id or newer not in by_id:
+                raise ValueError("Invalid supersession reference")
+            successor[memory_id] = newer
+    for start in successor:
+        cursor, seen = start, set()
+        while cursor in successor:
+            if cursor in seen:
+                raise ValueError("Supersession cycle")
+            seen.add(cursor)
+            cursor = successor[cursor]
+    details = {}
+    for memory_type, rows in typed_rows.items():
+        if len(rows) > MAX_RECORDS:
+            raise ValueError(f"Too many {memory_type} records")
+        for row in rows:
+            memory_id = str(uuid.UUID(row["memory_id"]))
+            owner = by_id.get(memory_id)
+            if owner is None or owner.get("memory_type", "content") != memory_type or memory_id in details:
+                raise ValueError(f"Invalid {memory_type} record")
+            if any(not isinstance(row.get(column, []), list) for column in JSON_COLUMNS & set(row)):
+                raise ValueError(f"Invalid {memory_type} record")
+            for column in TIME_COLUMNS & set(row):
+                if row[column]:
+                    timestamp(row[column])
+            details[memory_id] = row
+    missing = [memory_id for memory_id, row in by_id.items()
+               if row.get("memory_type", "content") in TYPED_COLUMNS and memory_id not in details]
+    if missing:
+        raise ValueError("Typed memory is missing its details")
+    return details
 
 
 def parse_context(relationships, annotations, memories, contents):
@@ -49,6 +120,9 @@ def parse_context(relationships, annotations, memories, contents):
                 or not isinstance(row.get("explanation"), str)
                 or not 1 <= len(row["explanation"]) <= 2000):
             raise ValueError("Invalid relationship record")
+        for field in ("valid_from", "valid_to"):
+            if row.get(field):
+                timestamp(row[field])
         seen.add(relation_id)
     seen.clear()
     for row in annotations:
@@ -122,17 +196,29 @@ def parse_export(raw: bytes):
             ):
                 raise ValueError("Unsafe export paths")
             manifest = json.loads(archive.read("manifest.json"))
-            if manifest.get("format") != "contextos-account-export" or manifest.get("version") not in {1, 2, 3}:
+            if manifest.get("format") != "contextos-account-export" or manifest.get("version") not in set(range(1, EXPORT_VERSION + 1)):
                 raise ValueError("Unsupported export version")
             memories = read_jsonl(archive, "memories.jsonl")
             contents = read_jsonl(archive, "contents.jsonl")
             passages = read_jsonl(archive, "passages.jsonl") if "passages.jsonl" in names else []
             assets = read_jsonl(archive, "assets.jsonl")
-            if manifest["version"] == 3 and not {"relationships.jsonl", "annotations.jsonl"}.issubset(names):
+            has_context = manifest["version"] >= 3
+            if has_context and not {"relationships.jsonl", "annotations.jsonl"}.issubset(names):
                 raise ValueError("Missing context records")
-            relationships = read_jsonl(archive, "relationships.jsonl") if manifest["version"] == 3 else []
-            annotations = read_jsonl(archive, "annotations.jsonl") if manifest["version"] == 3 else []
-            if manifest["version"] == 3 and (manifest.get("relationship_count") != len(relationships)
+            relationships = read_jsonl(archive, "relationships.jsonl") if has_context else []
+            annotations = read_jsonl(archive, "annotations.jsonl") if has_context else []
+            typed_rows = {}
+            if manifest["version"] >= 4:
+                for memory_type, file in TYPED_FILES.items():
+                    if f"{file}.jsonl" not in names:
+                        raise ValueError("Missing typed memory records")
+                    typed_rows[memory_type] = read_jsonl(archive, f"{file}.jsonl")
+                    if manifest.get(f"{memory_type}_count") != len(typed_rows[memory_type]):
+                        raise ValueError("Typed memory counts do not match")
+            elif any(row.get("memory_type", "content") != "content" for row in memories):
+                raise ValueError("Typed memories need export version 4")
+            details = parse_memory_model(memories, typed_rows)
+            if has_context and (manifest.get("relationship_count") != len(relationships)
                     or manifest.get("annotation_count") != len(annotations)):
                 raise ValueError("Context counts do not match")
             organization = {}
@@ -160,7 +246,7 @@ def parse_export(raw: bytes):
                         raise ValueError(f"Invalid {entity} assignment")
                     seen_assignments.add((memory_id, entity_id))
                     per_memory.setdefault(memory_id, []).append(ids[entity_id])
-                organization[entity] = {"names": list(ids.values()), "assignments": per_memory}
+                organization[entity] = {"names": list(ids.values()), "assignments": per_memory, "ids": ids}
                 count_key, assignment_key = {"projects": ("project_count", "assignment_count"),
                                              "collections": ("collection_count", "collection_assignment_count"),
                                              "tags": ("tag_count", "tag_assignment_count")}[entity]
@@ -192,6 +278,10 @@ def parse_export(raw: bytes):
                     raise ValueError("Original checksum mismatch")
                 originals[asset["id"]] = body
             context = parse_context(relationships, annotations, memories, contents)
+            context["details"] = details
+            # Keyed by the archive's own ID spelling, matching how imported memories are mapped.
+            context["supersessions"] = {row["id"]: row["superseded_by"]
+                                        for row in memories if row.get("superseded_by")}
             return memories, contents, passages, assets, originals, organization, context
     except (BadZipFile, KeyError, UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
         raise HTTPException(422, detail=f"Invalid Context OS export: {exc}") from exc
@@ -219,9 +309,43 @@ def add_organization(db, account_id, memory_id, entity: str, names: list[str]) -
                        "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (account_id, memory_id, item["id"]))
 
 
-def import_record(account_id, row, contents, passages, assets, originals, organization=None):
+def insert_details(db, account_id, memory_id, memory_type, details, project_names):
+    """Restore one typed memory's detail row, remapping a project scope to this account's project."""
+    values = {}
+    for column in TYPED_COLUMNS[memory_type]:
+        if column not in details:
+            continue
+        value = details[column]
+        if column in JSON_COLUMNS:
+            value = json.dumps(value)
+        elif column in TIME_COLUMNS:
+            value = timestamp(value) if value else None
+        values[column] = value
+    if details.get("scope") == "project":
+        name = project_names.get(str(details.get("scope_ref")))
+        project = db.execute("SELECT id FROM projects WHERE account_id = %s AND lower(name) = lower(%s)",
+                             (account_id, name)).fetchone() if name else None
+        if project is None:
+            raise ValueError("Project-scoped item refers to a missing project")
+        values["scope_ref"] = str(project["id"])
+    columns = ", ".join(["memory_id", "account_id", *values])
+    placeholders = ", ".join(["%s"] * (len(values) + 2))
+    try:
+        with db.transaction():
+            db.execute(f"INSERT INTO {TYPED_TABLES[TYPED_FILES[memory_type]]} ({columns}) VALUES ({placeholders})",
+                       (memory_id, account_id, *values.values()))
+    except (psycopg.errors.IntegrityError, psycopg.errors.DataError) as exc:
+        raise ValueError(f"Invalid {memory_type} details") from exc
+
+
+def import_record(account_id, row, contents, passages, assets, originals, organization=None,
+                  details=None, project_names=None):
     organization = organization or {"projects": [], "collections": [], "tags": []}
     kind = row["kind"]
+    memory_type = row.get("memory_type", "content")
+    open_state = row.get("open_state")
+    if memory_type in TYPED_COLUMNS and details is None:
+        raise ValueError("Typed memory is missing its details")
     if kind not in {"note", "link", "document", "web_page", "snippet", "image", "pdf"}:
         raise ValueError("Unsupported memory type")
     title = clean_title(row["title"])
@@ -275,8 +399,9 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
                 duplicate = db.execute("SELECT id FROM memories WHERE account_id = %s AND kind = 'link' AND source_uri = %s LIMIT 1",
                                        (account_id, uri)).fetchone()
             elif kind == "note":
-                duplicate = db.execute("SELECT id FROM memories WHERE account_id = %s AND kind = 'note' AND title = %s AND user_note = %s LIMIT 1",
-                                       (account_id, title, note)).fetchone()
+                duplicate = db.execute("""SELECT id FROM memories WHERE account_id = %s AND kind = 'note'
+                    AND title = %s AND user_note = %s AND memory_type = %s LIMIT 1""",
+                    (account_id, title, note, memory_type)).fetchone()
             elif kind == "snippet":
                 active_hash = next(content["content_sha256"] for content in contents
                                    if content.get("provenance") == "user" and content.get("is_active"))
@@ -314,8 +439,9 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
                 status = "pending" if kind == "web_page" and row.get("capture_method") == "manual" else "partial"
             db.execute("""INSERT INTO memories (id, account_id, kind, title, source_uri, source_domain,
                 captured_at, published_at, status, user_note, capture_reason, capture_method,
-                source_author, source_image_uri, created_at, updated_at)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                source_author, source_image_uri, created_at, updated_at,
+                memory_type, open_state, currency, valid_from, valid_to)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (memory_id, account_id, kind, title, uri, domain, timestamp(row.get("captured_at")),
                  timestamp(row["published_at"]) if row.get("published_at") else None,
                  status,
@@ -323,7 +449,12 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
                  row.get("capture_method", "browser") if kind == "web_page" else "browser",
                  row.get("source_author") if kind == "web_page" else None,
                  row.get("source_image_uri") if kind == "web_page" else None,
-                 timestamp(row.get("created_at")), timestamp(row.get("updated_at"))))
+                 timestamp(row.get("created_at")), timestamp(row.get("updated_at")),
+                 memory_type, open_state, row.get("currency", "current"),
+                 timestamp(row["valid_from"]) if row.get("valid_from") else None,
+                 timestamp(row["valid_to"]) if row.get("valid_to") else None))
+            if memory_type in TYPED_COLUMNS:
+                insert_details(db, account_id, memory_id, memory_type, details, project_names or {})
             for asset in assets:
                 asset_id = uuid.uuid4()
                 key = object_key(account_id, memory_id, asset_id)
@@ -383,7 +514,7 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
 
 
 def restore_context(account_id, context, memory_map, content_map):
-    restored = {"relationships": 0, "annotations": 0, "context_skipped": 0}
+    restored = {"relationships": 0, "annotations": 0, "supersessions": 0, "context_skipped": 0}
     with connection() as db:
         for row in context["relationships"]:
             first = memory_map.get(row["from_memory_id"])
@@ -399,10 +530,13 @@ def restore_context(account_id, context, memory_map, content_map):
             if existing:
                 continue
             db.execute("""INSERT INTO memory_relationships(id, account_id, from_memory_id,
-                to_memory_id, relation_type, explanation, provenance, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                to_memory_id, relation_type, explanation, provenance, created_at, updated_at,
+                valid_from, valid_to)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (uuid.uuid4(), account_id, first, second, row["relation_type"], row["explanation"],
-                 row["provenance"], timestamp(row.get("created_at")), timestamp(row.get("updated_at"))))
+                 row["provenance"], timestamp(row.get("created_at")), timestamp(row.get("updated_at")),
+                 timestamp(row["valid_from"]) if row.get("valid_from") else None,
+                 timestamp(row["valid_to"]) if row.get("valid_to") else None))
             restored["relationships"] += 1
         for row in context["annotations"]:
             memory_id = memory_map.get(row["memory_id"])
@@ -429,6 +563,31 @@ def restore_context(account_id, context, memory_map, content_map):
                  row.get("page_number"), row["note"], timestamp(row.get("created_at")),
                  timestamp(row.get("updated_at"))))
             restored["annotations"] += 1
+        for older, newer in context.get("supersessions", {}).items():
+            target_old, target_new = memory_map.get(older), memory_map.get(newer)
+            if not target_old or not target_new or target_old == target_new:
+                restored["context_skipped"] += 1
+                continue
+            current = db.execute("SELECT superseded_by FROM memories WHERE id = %s AND account_id = %s FOR UPDATE",
+                                 (target_old, account_id)).fetchone()
+            if current is None or current["superseded_by"] is not None:
+                continue
+            # Never link into a cycle with supersessions already in this account.
+            cursor, seen, cycle = target_new, set(), False
+            while cursor is not None and str(cursor) not in seen:
+                if str(cursor) == str(target_old):
+                    cycle = True
+                    break
+                seen.add(str(cursor))
+                step = db.execute("SELECT superseded_by FROM memories WHERE id = %s AND account_id = %s",
+                                  (cursor, account_id)).fetchone()
+                cursor = step["superseded_by"] if step else None
+            if cycle:
+                restored["context_skipped"] += 1
+                continue
+            db.execute("""UPDATE memories SET superseded_by = %s, currency = 'superseded'
+                WHERE id = %s AND account_id = %s""", (target_new, target_old, account_id))
+            restored["supersessions"] += 1
     return restored
 
 
@@ -465,7 +624,7 @@ async def import_data(request: Request, format: str = Query(pattern="^(contextos
                              "source_uri": item["source_uri"], "captured_at": captured})
         contents, passages, assets, originals = [], [], [], {}
         organization = {entity: {"names": [], "assignments": {}} for entity in TABLES}
-        context = {"relationships": [], "annotations": []}
+        context = {"relationships": [], "annotations": [], "details": {}, "supersessions": {}}
     content_by_memory = {}
     passage_by_memory = {}
     asset_by_memory = {}
@@ -492,7 +651,8 @@ async def import_data(request: Request, format: str = Query(pattern="^(contextos
             state, target_id, target_contents = import_record(session["account_id"], row,
                 content_by_memory.get(row["id"], []), passage_by_memory.get(row["id"], []),
                 asset_by_memory.get(row["id"], []), originals,
-                {entity: group["assignments"].get(row["id"], []) for entity, group in organization.items()})
+                {entity: group["assignments"].get(row["id"], []) for entity, group in organization.items()},
+                context["details"].get(str(uuid.UUID(str(row["id"])))), organization["projects"].get("ids", {}))
             memory_map[row["id"]] = target_id
             content_map.update(target_contents)
         except (ValueError, KeyError, TypeError, HTTPException, UnicodeError) as exc:

@@ -16,6 +16,10 @@ from .storage import path_for
 
 router = APIRouter(prefix="/v1", tags=["export"])
 EXPORT_ROOT = Path(__file__).resolve().parents[2] / "data" / "exports"
+EXPORT_VERSION = 4
+# Archive file name -> detail table for typed memories (added in version 4).
+TYPED_TABLES = {"decisions": "memory_decisions", "corrections": "memory_corrections",
+                "preferences": "memory_preferences"}
 
 
 def write_jsonl(archive: ZipFile, name: str, records: list[dict]) -> None:
@@ -31,7 +35,9 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         memories = db.execute(
             "SELECT id, kind, title, source_uri, source_domain, captured_at, published_at, "
-            "status, user_note, capture_reason, capture_method, source_author, source_image_uri, created_at, updated_at FROM memories WHERE account_id = %s ORDER BY id",
+            "status, user_note, capture_reason, capture_method, source_author, source_image_uri, created_at, updated_at, "
+            "memory_type, open_state, currency, valid_from, valid_to, superseded_by "
+            "FROM memories WHERE account_id = %s ORDER BY id",
             (account_id,),
         ).fetchall()
         contents = db.execute(
@@ -71,11 +77,18 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
             (account_id,),
         ).fetchall()
         relationships = db.execute("""SELECT id, from_memory_id, to_memory_id, relation_type,
-            explanation, provenance, created_at, updated_at FROM memory_relationships
+            explanation, provenance, created_at, updated_at, valid_from, valid_to FROM memory_relationships
             WHERE account_id = %s ORDER BY id""", (account_id,)).fetchall()
         annotations = db.execute("""SELECT id, memory_id, content_id, location_kind, source_sha256,
             start_offset, end_offset, quote, page_number, note, created_at, updated_at
             FROM memory_annotations WHERE account_id = %s ORDER BY id""", (account_id,)).fetchall()
+        typed = {name: db.execute(f"SELECT * FROM {table} WHERE account_id = %s ORDER BY memory_id",
+                                  (account_id,)).fetchall()
+                 for name, table in TYPED_TABLES.items()}
+        for rows in typed.values():
+            for row in rows:
+                row.pop("account_id", None)
+                row.pop("memory_type", None)
 
     EXPORT_ROOT.mkdir(parents=True, exist_ok=True)
     output = EXPORT_ROOT / f"{uuid.uuid4()}.zip"
@@ -93,6 +106,8 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
             write_jsonl(archive, "memory_tags.jsonl", tag_assignments)
             write_jsonl(archive, "relationships.jsonl", relationships)
             write_jsonl(archive, "annotations.jsonl", annotations)
+            for name, rows in typed.items():
+                write_jsonl(archive, f"{name}.jsonl", rows)
             for asset in assets:
                 source = path_for(asset["object_key"])
                 archive_path = f"originals/{asset['id']}"
@@ -105,7 +120,7 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
                 } | {"path": archive_path})
             write_jsonl(archive, "assets.jsonl", exported_assets)
             archive.writestr("manifest.json", json.dumps({
-                "format": "contextos-account-export", "version": 3,
+                "format": "contextos-account-export", "version": EXPORT_VERSION,
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "memory_count": len(memories), "content_count": len(contents),
                 "passage_count": len(passages),
@@ -114,6 +129,8 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
                 "collection_count": len(collections), "collection_assignment_count": len(collection_assignments),
                 "tag_count": len(tags), "tag_assignment_count": len(tag_assignments),
                 "relationship_count": len(relationships), "annotation_count": len(annotations),
+                "decision_count": len(typed["decisions"]), "correction_count": len(typed["corrections"]),
+                "preference_count": len(typed["preferences"]),
             }, indent=2).encode("utf-8"))
     except BaseException:
         output.unlink(missing_ok=True)
