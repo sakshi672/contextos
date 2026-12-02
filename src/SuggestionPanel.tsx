@@ -28,7 +28,8 @@ export function SuggestionPanel({ projectId, memoryId, onOpen, onChanged }: {
   const [entities, setEntities] = useState<Entity[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const scope = projectId ? `project_id=${encodeURIComponent(projectId)}` : `memory_id=${encodeURIComponent(memoryId ?? '')}`
+  // Without a project or memory, list every pending suggestion (used by the Inbox).
+  const scope = projectId ? `project_id=${encodeURIComponent(projectId)}` : memoryId ? `memory_id=${encodeURIComponent(memoryId)}` : ''
   const load = useCallback(async () => {
     const result = await api<{ items: Suggestion[] }>(`/ai/suggestions?${scope}`)
     setItems(result.items)
@@ -71,10 +72,10 @@ export function SuggestionPanel({ projectId, memoryId, onOpen, onChanged }: {
 
   return <section className="assist-panel">
     <div className="section-kicker">REVIEW BEFORE ADDING</div>
-    <h3>{projectId ? 'Project discoveries' : 'Related memories'}</h3>
+    <h3>{projectId ? 'Project discoveries' : memoryId ? 'Related memories' : 'Pending AI suggestions'}</h3>
     <p>Suggestions are clues from saved text. Open the cited sources before deciding; nothing is added automatically.</p>
     <div className="assist-controls">
-      <button className="secondary-button" disabled={busy} onClick={refresh}>{busy ? 'Working...' : 'Find suggestions'}</button>
+      {scope && <button className="secondary-button" disabled={busy} onClick={refresh}>{busy ? 'Working...' : 'Find suggestions'}</button>}
       {memoryId && <button className="secondary-button" disabled={busy} onClick={() => analyze(memoryId)}>Find named entities</button>}
     </div>
     {error && <p className="inline-error" role="alert">{error}</p>}
