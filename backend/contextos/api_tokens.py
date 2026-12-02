@@ -156,6 +156,12 @@ def token_access_log(token_id: uuid.UUID, session: dict = Depends(current_sessio
         rows = db.execute("""SELECT id, at, method, route, status_code, memory_ids FROM token_access_log
             WHERE token_id = %s AND account_id = %s ORDER BY at DESC, id DESC LIMIT %s OFFSET %s""",
             (token_id, account_id, limit, offset)).fetchall()
+        # Titles only (never content) so the owner can recognise what a client read.
+        ids = list({memory_id for row in rows for memory_id in row["memory_ids"]})
+        titles = {row["id"]: row["title"] for row in db.execute(
+            "SELECT id, title FROM memories WHERE account_id = %s AND id = ANY(%s)", (account_id, ids))} if ids else {}
+        for row in rows:
+            row["memories"] = [{"id": memory_id, "title": titles.get(memory_id)} for memory_id in row["memory_ids"]]
     return {"data": {"items": rows}, "error": None}
 
 

@@ -140,6 +140,8 @@ def list_memories(
     sort: Literal["recent", "updated", "title"] = "recent",
     memory_type: Literal["all"] | MemoryType = "all",
     currency: Literal["all"] | Currency = "all",
+    # 'attention' = still processing or failed, for the Inbox.
+    status: Literal["all", "attention"] = "all",
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> dict:
@@ -152,10 +154,11 @@ def list_memories(
         "WHERE c.memory_id = memories.id AND c.account_id = memories.account_id "
         "AND c.provenance IN ('user', 'extracted', 'source') AND c.is_active "
         "AND c.body ILIKE %s ESCAPE '\\')) "
-        "AND (%s = 'all' OR memory_type = %s) AND (%s = 'all' OR currency = %s)"
+        "AND (%s = 'all' OR memory_type = %s) AND (%s = 'all' OR currency = %s) "
+        "AND (%s = 'all' OR status IN ('pending', 'processing', 'failed'))"
     )
     params = (session["account_id"], kind, kind, q.strip(), search, search, search, search,
-              memory_type, memory_type, currency, currency)
+              memory_type, memory_type, currency, currency, status)
     ordering = {
         "recent": "captured_at DESC, id DESC",
         "updated": "updated_at DESC, id DESC",

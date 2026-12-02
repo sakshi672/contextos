@@ -149,6 +149,12 @@ class MemoryModelTest(unittest.TestCase):
             "valid_from": future(2), "valid_to": future(1)}, csrf)[0], 422)
         self.assertEqual(self.ok(self.call(user, "/v1/memories?memory_type=question"))["total"], 1)
         self.assertEqual(self.ok(self.call(user, "/v1/search?memory_type=session"))["total"], 1)
+        # The Inbox filter lists only memories still processing or failed.
+        with connection() as db:
+            db.execute("UPDATE memories SET status = 'failed' WHERE id = %s", (content,))
+        attention = self.ok(self.call(user, "/v1/memories?status=attention"))
+        self.assertEqual([item["id"] for item in attention["items"]], [content])
+        self.assertEqual(self.call(user, "/v1/memories?status=ready")[0], 422)
 
     def test_correction_scopes_and_temporary_rules(self):
         user, csrf = self.register()
@@ -377,7 +383,8 @@ class MemoryModelTest(unittest.TestCase):
         log = self.ok(self.call(user, f"/v1/tokens/{reader['id']}/access-log"))["items"]
         self.assertEqual([entry["route"] for entry in log], ["/v1/token/memories", "/v1/token/session"])
         self.assertEqual(set(log[0]["memory_ids"]), {visible, hidden})
-        self.assertEqual(set(log[0]), {"id", "at", "method", "route", "status_code", "memory_ids"})
+        self.assertEqual(set(log[0]), {"id", "at", "method", "route", "status_code", "memory_ids", "memories"})
+        self.assertEqual({item["title"] for item in log[0]["memories"]}, {"Visible in project", "Outside the project"})
 
         capture = self.ok(create({"name": "Capture", "client_kind": "extension", "scopes": ["capture"]}), 201)
         self.assertEqual(self.call(user, "/v1/token/memories", bearer=capture["token"])[0], 403)
