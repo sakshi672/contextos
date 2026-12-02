@@ -147,7 +147,8 @@ Rediscovery, contradiction detection, knowledge gaps, cross-project connections,
 
 MCP, APIs, a developer SDK, synchronization, and team and organizational memory.
 
-- [ ] MCP server exposing permission-scoped search, memory reads, and context packets through the unified token model and access log.
+- [x] Read-only MCP server ([mcp/](mcp/README.md)): stdio, no third-party dependencies, tools for search, memory, related memories, projects, project context, compile, decisions, current decisions, preferences, corrections, and recent sessions, all through scoped token routes with project restriction and access logging; memory text labelled as untrusted. Tested with a subprocess client in [MCP tests](tests/test_mcp.py).
+- [ ] MCP write tools (`add_memory`, `propose_decision`, `propose_correction`) as proposals under `write_proposals`, and a check with a real MCP client such as Claude Desktop.
 - [ ] Portable context passport: a user-controlled, scoped bundle of preferences, decisions, and project context usable across AI tools.
 - [ ] Documented external API and developer SDK.
 - [ ] Optional encrypted cross-device synchronization.
@@ -157,10 +158,12 @@ MCP, APIs, a developer SDK, synchronization, and team and organizational memory.
 
 Applies across all priorities and must pass before a public launch.
 
-- [ ] Privacy center: one place to see what is stored, which credentials and integrations have access, AI usage, and export/delete controls.
+- [x] Privacy center: stored counts and original-file size, derived data, AI provider calls per month and which memories were sent (no content), active tokens and desktop devices with one-click revoke, recent token requests, AI off with derived-data deletion, secret flags, export, and account deletion. See [privacy tests](tests/test_privacy.py). Checked in headless Chrome; screenshots in the git-ignored `.preview/step9/`.
+- [x] Account deletion with password and typed confirmation removes every row the account owns and its original files; a test enumerates every table with an `account_id` column. Checked in headless Chrome; screenshots in the git-ignored `.preview/step9/`.
 - [x] Secret scan before transfer: packets are scanned for likely private keys, cloud/API/GitHub/Slack tokens, JWTs, passwords in URLs or assignments, and Luhn-valid card numbers; approval needs redaction or explicit acknowledgement, “Redact all” replaces findings, and token responses are always redacted. See [compiler tests](tests/test_compiler.py).
-- [ ] Redaction at capture and storage time, and detection of personal data beyond secrets.
-- [ ] Access log visible to the user for every token, integration, and AI request.
+- [x] Secrets are redacted from all text sent to the AI provider (embeddings, search queries, answers, analysis, compile objectives), with a content-free record of each call and its redaction count; optional secret flags on saved memories offer a redacted copy while keeping the earlier version. See [privacy tests](tests/test_privacy.py).
+- [ ] Detection of personal data beyond secrets, and automatic redaction at capture time.
+- [x] Access log visible to the user: per-token request log (Settings) and recent token requests plus AI provider calls (Privacy center), without content.
 - [ ] Rate limits and abuse protection on authentication, recovery, uploads, URL fetching, capture, and AI routes.
 - [ ] Email verification at registration.
 - [ ] Monitoring and safe error handling without logging raw private content.
