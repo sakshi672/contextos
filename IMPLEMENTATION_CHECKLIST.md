@@ -62,10 +62,15 @@ The existing web app, browser extension, and FastAPI/PostgreSQL backend: memory 
 
 ### Foundation work still open
 
-- [ ] Add memory types beyond source kinds: decision, correction, preference, question, assumption, task, and session, each with type-specific fields, UI, search filters, and tests.
-- [ ] Add temporal status and supersession: active, historical, superseded, and corrected states with effective dates, so search and the assistant prefer current knowledge while history stays available.
-- [ ] Add relationship types `supersedes`, `corrects`, `depends_on`, `resolves`, `derived_from`, `belongs_to`, and `mentioned_in`, with validation, graph display, and export/import.
-- [ ] Unify the extension token and future desktop, MCP, and API credentials into one scoped, revocable, hashed-at-rest token model with an access log of what each token read or wrote.
+- [x] Add memory types beyond source kinds (backend): `memory_type` content/decision/correction/preference/question/assumption/task/session, decision, correction, and preference detail tables, `open_state` for questions/assumptions/tasks, account-scoped CRUD with confirm/disable, and `memory_type` filters on list and search. AI-originated items start as proposals and are not authoritative until confirmed (database-enforced for decisions); temporary corrections need an expiry, cannot be edited into a permanent scope, and preferences have no temporary scope. See [migration 0013](backend/migrations/0013_memory_model.sql), [typed memory API](backend/contextos/typed_memories.py), and [memory-model tests](tests/test_memory_model.py).
+- [ ] Memory-type UI: create, edit, confirm, disable, and browse decisions, corrections, preferences, questions, assumptions, tasks, and sessions in the web app.
+- [x] Add temporal status and supersession (backend): `currency` current/superseded/outdated/historical, `valid_from`/`valid_to` on memories and relationships, and `POST /v1/memories/{id}/supersede`, which records `superseded_by` and a `supersedes` link in one transaction and rejects self-references, cycles, and cross-account IDs. Superseded memories stay readable and listed, with a `currency` filter. See [memory-model tests](tests/test_memory_model.py).
+- [ ] Make ranking, the assistant, and (later) the context compiler prefer current, confirmed knowledge while keeping history available, and show temporal status in the UI.
+- [x] Add relationship types `supersedes`, `corrects`, `depends_on`, `resolves`, `derived_from`, `belongs_to`, `mentioned_in`, `resulted_in`, and `associated_with`, and entity types `project`, `idea`, `technology`, and `event`, with database checks, API validation, AI-proposal validation (evidence-checkable types only; never `supersedes`), and export/import. `supersedes` is created only by the supersede action. See [memory-model tests](tests/test_memory_model.py).
+- [ ] Display and filter the new relationship types in the graph and connection views.
+- [x] Add one scoped, revocable, hashed-at-rest token model for extension, desktop, MCP, and API clients: `api_tokens` with `capture`/`read`/`compile`/`write_proposals` scopes, optional project restriction, required expiry, a content-free `token_access_log`, web-session create (secret shown once)/list/revoke/access-log endpoints, and a `token_session(scope)` dependency used by the first token-authenticated read routes. Deleting a memory removes its ID from the log. See [migration 0014](backend/migrations/0014_api_tokens.sql), [token API](backend/contextos/api_tokens.py), and [memory-model tests](tests/test_memory_model.py).
+- [ ] Move the browser extension's pairing credential onto `api_tokens` (capture scope) without breaking existing paired extensions, then retire `extension_credentials`.
+- [ ] Token management and access-log views in the web app (part of the privacy center).
 - [ ] Store passage-level embeddings (chunks with page/offset anchors) and add a pgvector HNSW index; measure recall and latency against the current memory-level approach.
 - [ ] Select assistant sources by relevance (hybrid retrieval over passages) rather than by recency or fixed project membership, and show why each source was chosen.
 - [ ] Make the AI provider and model configurable per deployment (and optionally per account), keeping the provider boundary, consent, and budget checks.
@@ -75,7 +80,8 @@ The existing web app, browser extension, and FastAPI/PostgreSQL backend: memory 
 - [ ] Test assistant citations for factual support with a live provider (identity, isolation, disabled, and over-budget states already pass).
 - [ ] Add a dark theme using the existing design tokens and hierarchy, respecting the system preference with a manual override.
 - [ ] Split `src/App.tsx` into routed views (Search, Library, Memory detail, Projects, Timeline, Connections, Assistant, Settings) with shared components and no behavior change.
-- [ ] Extend export/import to the new memory types, temporal status, relationship types, approved entities, and AI suggestions; add Markdown and JSON export alongside the ZIP.
+- [x] Export format version 4 includes memory type, open state, temporal status and supersession, decision/correction/preference details, and relationship validity; import remaps project scopes and supersession, rejects mistyped details and cycles, and still accepts versions 1–3. See [export format](docs/EXPORT_FORMAT.md) and [memory-model tests](tests/test_memory_model.py).
+- [ ] Extend export/import to approved entities and AI suggestions; add Markdown and JSON export alongside the ZIP.
 - [ ] Add extra capture formats (for example PPTX, XLSX/CSV, EPUB, HTML files, and audio/video transcripts), each with limits, extraction, failure states, and tests.
 - [ ] Add first-run onboarding: account setup, extension pairing, first capture, first search, and AI opt-in explained.
 
