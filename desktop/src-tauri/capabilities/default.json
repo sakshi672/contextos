@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The palette window may call only the app's own typed commands and core window/event basics. Shortcuts, tray, credentials, clipboard, autostart, and network stay in Rust.",
+  "windows": ["palette"],
+  "permissions": ["core:default"]
+}
