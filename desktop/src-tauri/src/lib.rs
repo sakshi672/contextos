@@ -89,7 +89,7 @@ fn register_all(app: &AppHandle, state: &AppState) {
         match accelerator.parse::<Shortcut>() {
             Ok(shortcut) => match app.global_shortcut().register(shortcut) {
                 Ok(()) => registered.push((shortcut, action, accelerator)),
-                Err(err) => errors.push(format!("{accelerator} could not be registered ({err}); another app may be using it.")),
+                Err(_) => errors.push(format!("{accelerator} is already used by another app, so it is not active. Choose a different shortcut in Settings.")),
             },
             Err(err) => errors.push(format!("{accelerator} is not a valid shortcut ({err}).")),
         }
@@ -269,7 +269,7 @@ fn set_shortcut(app: AppHandle, state: State<'_, AppState>, action: ShortcutActi
     if state.shortcuts.lock().unwrap().iter().any(|(existing, other, _)| existing.id() == new.id() && *other != action) {
         return Err(format!("{accelerator} is already used by another Context OS action"));
     }
-    app.global_shortcut().register(new).map_err(|err| format!("{accelerator} could not be registered ({err}); the previous shortcut is still active."))?;
+    app.global_shortcut().register(new).map_err(|_| format!("{accelerator} is already used by another app; the previous shortcut is still active."))?;
     {
         let mut registered = state.shortcuts.lock().unwrap();
         if let Some(position) = registered.iter().position(|(_, other, _)| *other == action) {
