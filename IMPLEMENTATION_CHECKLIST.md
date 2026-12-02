@@ -96,7 +96,9 @@ The existing web app, browser extension, and FastAPI/PostgreSQL backend: memory 
 
 A native, Windows-first desktop utility (Tauri 2, see [architecture](docs/ARCHITECTURE.md)) with global shortcuts, a floating command palette, cross-application capture, and contextual recall.
 
-- [ ] Desktop pairing and a scoped, revocable desktop credential stored in Windows Credential Manager, built on the unified token model, with tests for expiry, revocation, and unauthorized access.
+- [x] Server side of desktop pairing: one-use 10-minute codes exchanged for a revocable desktop `api_token` (read, capture, compile; 90 days), plus token-scoped palette routes (search with trust labels, memory preview with related memories, quick text capture with provenance, compile, self-revoke). Tested for one-use, expiry, revocation, scopes, project restriction, isolation, and access logging in [desktop tests](tests/test_desktop.py); desktop devices are listed and revocable in Settings.
+- [ ] Desktop client stores the credential in Windows Credential Manager (written in [desktop/src-tauri](desktop/src-tauri), not yet compiled or run).
+- Desktop shell status: the Tauri 2 tray, shortcuts, palette window, autostart, and credential code are written but **not built or run** (no Rust/MSVC toolchain on the development machine). The palette UI builds and type-checks. See [desktop/README.md](desktop/README.md) for prerequisites and the manual Windows verification checklist; the items below stay open until that checklist passes on a real build.
 - [ ] Tauri desktop tray utility: hide on close, explicit quit, visible connection and sign-in state.
 - [ ] Keyboard-first floating palette using real account-scoped search, with source preview and explicit copy/open.
 - [ ] Configurable global shortcuts with visible conflict and registration errors.
