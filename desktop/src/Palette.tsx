@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { bridge, insideDesktop, type Packet, type Preview, type SearchItem, type ShortcutAction, type Status } from './bridge'
+import { bridge, insideDesktop, type Packet, type Preview, type Resume as ResumeData, type SearchItem, type ShortcutAction, type Status } from './bridge'
 import { packetMarkdown } from './markdown'
 import { scan } from './secretScan'
 import { applyTheme, type ThemeChoice } from '../../src/theme'
 
-type Mode = 'recall' | 'remember' | 'compile' | 'settings'
-const MODES: [Mode, string][] = [['recall', 'Recall'], ['remember', 'Remember'], ['compile', 'Compile'], ['settings', 'Settings']]
+type Mode = 'recall' | 'remember' | 'resume' | 'compile' | 'settings'
+const MODES: [Mode, string][] = [['recall', 'Recall'], ['remember', 'Remember'], ['resume', 'Resume'], ['compile', 'Compile'], ['settings', 'Settings']]
 const LABELS: Record<string, string> = { superseded: 'Superseded', outdated: 'Outdated', historical: 'Historical', unconfirmed: 'Unconfirmed' }
-const ACTIONS: [ShortcutAction, string][] = [['palette', 'Open palette'], ['remember', 'Remember'], ['recall', 'Recall'], ['compile', 'Compile context']]
+const ACTIONS: [ShortcutAction, string][] = [['palette', 'Open palette'], ['remember', 'Remember'], ['recall', 'Recall'], ['resume', 'Resume'], ['compile', 'Compile context']]
 
 function StatusBar({ status, error }: { status: Status | null; error: string }) {
   const text = !insideDesktop() ? 'Preview only: run inside the desktop app' : !status ? 'Checking connection…'
@@ -88,6 +88,43 @@ function Remember({ status, onError, onSaved }: { status: Status | null; onError
     <p className="hint">Only what you type or paste here is saved. Context OS does not read your clipboard or screen. Ctrl+Enter saves.</p>
     <button className="primary" type="submit" disabled={paused || !text.trim()}>Save memory</button>
   </form>
+}
+
+const list = (value: string) => value.split('\n').map(line => line.trim()).filter(Boolean)
+
+function Resume({ status, onError, onSaved }: { status: Status | null; onError: (text: string) => void; onSaved: (text: string) => void }) {
+  const [data, setData] = useState<ResumeData | null>(null)
+  const [form, setForm] = useState(false)
+  const [objective, setObjective] = useState('')
+  const [reason, setReason] = useState('task_switch')
+  const [done, setDone] = useState('')
+  const [next, setNext] = useState('')
+  const [questions, setQuestions] = useState('')
+  const load = useCallback(() => { bridge.resume().then(setData).catch(cause => onError(cause.message)) }, [onError])
+  useEffect(load, [load])
+  async function save() {
+    try { await bridge.checkpoint(objective, reason, list(done), list(next), list(questions)); setForm(false); setObjective(''); setDone(''); setNext(''); setQuestions(''); onSaved('Checkpoint saved'); load() }
+    catch (cause) { onError(cause instanceof Error ? cause.message : 'Could not save.') }
+  }
+  const block = (title: string, items: { text: string; why?: string; source: { type: string; title: string } }[]) => items.length > 0 &&
+    <section><h3>{title}</h3><ul>{items.map((item, index) => <li key={index}>{item.text}{item.why ? <span className="meta"> · {item.why}</span> : null} <span className="meta">[{item.source.type === 'session' ? 'checkpoint' : item.source.title}]</span></li>)}</ul></section>
+  return <div className="resume">
+    <div className="preview-actions"><button className="primary" disabled={Boolean(status?.private_mode)} onClick={() => setForm(value => !value)}>{form ? 'Cancel' : 'Save a checkpoint'}</button><button onClick={load}>Refresh</button></div>
+    {form && <form className="remember" onSubmit={event => { event.preventDefault(); void save() }}>
+      <label>What are you working on?<input autoFocus value={objective} maxLength={2000} onChange={event => setObjective(event.target.value)} /></label>
+      <label>Why are you stopping?<select value={reason} onChange={event => setReason(event.target.value)}><option value="meeting">Meeting</option><option value="task_switch">Switching tasks</option><option value="break">Break</option><option value="end_of_day">End of the day</option><option value="project_switch">Switching projects</option><option value="other">Other</option></select></label>
+      <label>Done so far (one per line)<textarea value={done} onChange={event => setDone(event.target.value)} /></label>
+      <label>Next steps (one per line)<textarea value={next} onChange={event => setNext(event.target.value)} /></label>
+      <label>Open questions (one per line)<textarea value={questions} onChange={event => setQuestions(event.target.value)} /></label>
+      <button className="primary" type="submit" disabled={!objective.trim()}>Save checkpoint</button>
+    </form>}
+    {data ? <div className="packet">
+      <h2>{data.working_on.text}</h2>
+      <p className="hint">{data.working_on.project ?? 'No project'} · {data.working_on.ended_at ? `stopped ${new Date(data.working_on.ended_at).toLocaleString()}` : 'still open'}. {data.note}</p>
+      {block('Why', data.why)}{block('Done', data.completed)}{block('Problem', data.problems)}{block('Decisions', data.decisions)}{block('Still unresolved', data.unresolved)}{block('Next steps', data.next_steps)}
+      {data.resources.length > 0 && <section><h3>Resources</h3><ul>{data.resources.map((item, index) => <li key={index}>{item.openable ? <button className="link" onClick={() => void bridge.openUrl(item.value).catch(cause => onError(cause.message))}>{item.title}</button> : <span>{item.title} <span className="meta">({item.kind})</span></span>}</li>)}</ul></section>}
+    </div> : <p className="empty">No work sessions yet.</p>}
+  </div>
 }
 
 function Compile({ onError, onSaved }: { onError: (text: string) => void; onSaved: (text: string) => void }) {
@@ -181,6 +218,7 @@ export function Palette() {
     <main className="palette-body">
       {mode === 'recall' && <Recall onError={onError} />}
       {mode === 'remember' && <Remember status={status} onError={onError} onSaved={setToast} />}
+      {mode === 'resume' && <Resume status={status} onError={onError} onSaved={setToast} />}
       {mode === 'compile' && <Compile onError={onError} onSaved={setToast} />}
       {mode === 'settings' && <SettingsPanel status={status} refresh={refresh} onError={onError} onSaved={text => { setError(''); setToast(text) }} />}
     </main>

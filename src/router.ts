@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 
 // Dependency-free hash routing: #/decisions, #/projects/<id>, #/settings/tokens.
 export type RouteName = 'home' | 'inbox' | 'memories' | 'search' | 'projects' | 'graph' | 'timeline'
-  | 'decisions' | 'corrections' | 'preferences' | 'packets' | 'settings'
+  | 'decisions' | 'corrections' | 'preferences' | 'packets' | 'sessions' | 'resume' | 'settings'
 
 const NAMES: RouteName[] = ['home', 'inbox', 'memories', 'search', 'projects', 'graph', 'timeline',
-  'decisions', 'corrections', 'preferences', 'packets', 'settings']
+  'decisions', 'corrections', 'preferences', 'packets', 'sessions', 'resume', 'settings']
 // Earlier builds used view names; keep old bookmarks working.
 const ALIASES: Record<string, RouteName> = { library: 'memories', connections: 'graph', organization: 'projects', ai_settings: 'settings' }
 

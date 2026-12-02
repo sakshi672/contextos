@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowRight, CheckCircle2, FileText, Inbox, Layers, Link2, ListChecks, Scale } from 'lucide-react'
+import { AlertCircle, ArrowRight, CheckCircle2, FileText, History, Inbox, Layers, Link2, ListChecks, Scale } from 'lucide-react'
 import { api } from '../api'
 import { SuggestionPanel } from '../SuggestionPanel'
 import { formatDate, fromStored, kindLabel, memoryStatus, memoryTypeLabels, type Memory, type StoredMemory } from '../lib/memory'
@@ -38,6 +38,24 @@ function useCounts(refreshKey: number) {
   return { counts, recent, error }
 }
 
+type LatestSession = { id: string; objective: string; project_id: string | null; project_name: string | null; started_at: string; ended_at: string | null; next_step_count: number }
+
+function ResumeCard({ refreshKey }: { refreshKey: number }) {
+  const [latest, setLatest] = useState<LatestSession | null>(null)
+  useEffect(() => {
+    let live = true
+    // Prefer the most recent unfinished session; otherwise the most recent one.
+    api<{ items: LatestSession[] }>('/sessions?status=open&limit=1')
+      .then(open => open.items.length ? open : api<{ items: LatestSession[] }>('/sessions?limit=1'))
+      .then(value => { if (live) setLatest(value.items[0] ?? null) }).catch(() => { if (live) setLatest(null) })
+    return () => { live = false }
+  }, [refreshKey])
+  if (!latest) return null
+  return <button className="resume-banner" onClick={() => navigate('resume', latest.project_id)}>
+    <History size={18} /><span><strong>Resume {latest.project_name ?? latest.objective}</strong><small>{latest.objective} · {latest.ended_at ? 'stopped' : 'started'} {formatDate(latest.ended_at ?? latest.started_at)} · {latest.next_step_count} next steps</small></span><ArrowRight size={16} />
+  </button>
+}
+
 export function HomeView({ refreshKey, onOpen, onCapture }: { refreshKey: number; onOpen: (id: string) => void; onCapture: (action: CaptureAction) => void }) {
   const { counts, recent, error } = useCounts(refreshKey)
   const tiles: [string, number | undefined, string, () => void, typeof Inbox][] = [
@@ -48,6 +66,7 @@ export function HomeView({ refreshKey, onOpen, onCapture }: { refreshKey: number
   ]
   return <div className="explore-stack home-view">
     {error && <div className="inline-error" role="alert">{error}</div>}
+    <ResumeCard refreshKey={refreshKey} />
     <div className="home-tiles">{tiles.map(([title, value, action, go, Icon]) => <button key={title} className="home-tile" onClick={go}><Icon size={18} /><span className="home-tile-value">{value ?? '—'}</span><span className="home-tile-title">{title}</span><span className="home-tile-action">{action} <ArrowRight size={14} /></span></button>)}</div>
     <div className="home-columns">
       <section className="explore-create"><div className="section-kicker">RECENTLY SAVED</div><h3>Pick up where you left off</h3>
@@ -56,7 +75,7 @@ export function HomeView({ refreshKey, onOpen, onCapture }: { refreshKey: number
       </section>
       <section className="explore-create"><div className="section-kicker">CAPTURE</div><h3>Save something</h3>
         <div className="home-actions"><button className="secondary-button" onClick={() => onCapture('link')}><Link2 size={16} /> Save a link</button><button className="secondary-button" onClick={() => onCapture('note')}><FileText size={16} /> Write a note</button><button className="secondary-button" onClick={() => navigate('decisions')}><Scale size={16} /> Record a decision</button><button className="secondary-button" onClick={() => navigate('corrections')}><CheckCircle2 size={16} /> Record a correction</button><button className="secondary-button" onClick={() => navigate('packets')}><Layers size={16} /> Compile context</button></div>
-        <p className="field-help">Not built yet: work sessions and Resume, and the privacy center. They will appear here when they exist.</p>
+        <p className="field-help">Not built yet: the privacy center. They will appear here when they exist.</p>
       </section>
     </div>
   </div>

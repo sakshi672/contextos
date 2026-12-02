@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, Clock3, Compass, FileText, FolderKanban, GitBranch,
-  Home, Inbox, Layers, Link2, Menu, Plus, Scale, Search, Settings, SlidersHorizontal, Sparkles,
+  History, Home, Inbox, Layers, Link2, Menu, Plus, Scale, Search, Settings, SlidersHorizontal, Sparkles,
 } from 'lucide-react'
 import { api, type Session } from './api'
 import { type AIConfig } from './AISettings'
@@ -16,6 +16,8 @@ import { SuggestionPanel } from './SuggestionPanel'
 import { useTheme } from './theme'
 import { DecisionsView } from './views/DecisionsView'
 import { PacketsView } from './views/PacketsView'
+import { ResumeView, SessionsView } from './views/SessionsViews'
+import { CheckpointForm } from './components/CheckpointForm'
 import { HomeView, InboxView } from './views/HomeViews'
 import { MemoryListView, type CaptureAction } from './views/MemoryListView'
 import { CorrectionsView, PreferencesView } from './views/RulesViews'
@@ -33,12 +35,14 @@ const HEADINGS: Record<RouteName, [ReactNode, string, string]> = {
   corrections: [<>Correct once,<br /><em>reuse the lesson.</em></>, 'Corrections you have made, with where and when they apply.', 'Corrections'],
   preferences: [<>Your way of<br /><em>working.</em></>, 'Preferences you have approved, with scopes and dates.', 'Preferences'],
   packets: [<>Bring your context<br /><em>with you.</em></>, 'Compile reviewed, cited context to paste into an AI assistant or document.', 'Context packets'],
+  sessions: [<>Pick up where<br /><em>you left off.</em></>, 'Checkpoints you saved before meetings, breaks, and switches.', 'Work sessions'],
+  resume: [<>Resume the task,<br /><em>not just the tabs.</em></>, 'Rebuilt from your last checkpoint and what changed since.', 'Resume'],
   settings: [<>Your memory,<br /><em>your choice.</em></>, 'Appearance, access tokens, and Intelligent Memory.', 'Settings'],
 }
 
 type NavItem = [RouteName, string, typeof Home, string?]
 const NAV: [string, NavItem[]][] = [
-  ['WORKSPACE', [['home', 'Home', Home], ['inbox', 'Inbox', Inbox], ['memories', 'Memories', Compass], ['search', 'Search', Search, '⌘ K'], ['packets', 'Context packets', Layers]]],
+  ['WORKSPACE', [['home', 'Home', Home], ['inbox', 'Inbox', Inbox], ['memories', 'Memories', Compass], ['search', 'Search', Search, '⌘ K'], ['sessions', 'Work sessions', History], ['packets', 'Context packets', Layers]]],
   ['KNOWLEDGE', [['decisions', 'Decisions', Scale], ['corrections', 'Corrections', CheckCircle2], ['preferences', 'Preferences', SlidersHorizontal]]],
   ['EXPLORE', [['projects', 'Projects', FolderKanban], ['graph', 'Graph', GitBranch], ['timeline', 'Timeline', Clock3]]],
 ]
@@ -58,6 +62,13 @@ function App({ session, onSignOut }: { session: Session; onSignOut: () => void }
   const [toast, setToast] = useState('')
   const [shellError, setShellError] = useState('')
   const [mobileNav, setMobileNav] = useState(false)
+  // undefined: closed; otherwise the project to preselect ('' for none).
+  const [checkpointFor, setCheckpointFor] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    const onCheckpoint = (event: Event) => setCheckpointFor((event as CustomEvent<string | undefined>).detail ?? '')
+    window.addEventListener('contextos:checkpoint', onCheckpoint)
+    return () => window.removeEventListener('contextos:checkpoint', onCheckpoint)
+  }, [])
   const searchRef = useRef<HTMLInputElement>(null)
   const listMode = route.name === 'memories' || route.name === 'search' ? route.name : null
   const list = useMemoryList(listMode, Boolean(aiSettings?.enabled))
@@ -117,6 +128,8 @@ function App({ session, onSignOut }: { session: Session; onSignOut: () => void }
     case 'corrections': content = <CorrectionsView organization={organization} onOpen={open} notify={setToast} />; break
     case 'preferences': content = <PreferencesView organization={organization} onOpen={open} notify={setToast} />; break
     case 'packets': content = <PacketsView param={route.param} organization={organization} onOpen={open} notify={setToast} />; break
+    case 'sessions': content = <SessionsView param={route.param} organization={organization} notify={setToast} onCheckpoint={project => setCheckpointFor(project ?? '')} />; break
+    case 'resume': content = <ResumeView projectId={route.param} organization={organization} onOpen={open} notify={setToast} onCheckpoint={project => setCheckpointFor(project ?? '')} />; break
     case 'settings': content = <SettingsView section={route.param} aiSettings={aiSettings} onAIChanged={setAISettings} organization={organization} theme={theme} onTheme={setTheme} notify={setToast} />; break
   }
 
@@ -151,7 +164,7 @@ function App({ session, onSignOut }: { session: Session; onSignOut: () => void }
       <div className="main-shell">
         <header className="topbar">
           <div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={20} /></button><span className="breadcrumb-muted">Workspace</span><span className="breadcrumb-separator">/</span><span className="breadcrumb-current">{crumb}</span></div>
-          <div className="topbar-right"><span className="topbar-caption">{session.email}</span><button className="signout-button" onClick={onSignOut}>Sign out</button><div className="top-avatar">{session.email[0]?.toUpperCase()}</div></div>
+          <div className="topbar-right"><button className="secondary-button topbar-checkpoint" onClick={() => setCheckpointFor(route.name === 'projects' && route.param ? route.param : '')}><History size={15} /> Checkpoint</button><span className="topbar-caption">{session.email}</span><button className="signout-button" onClick={onSignOut}>Sign out</button><div className="top-avatar">{session.email[0]?.toUpperCase()}</div></div>
         </header>
         <main className="page" id="main">
           <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> YOUR KNOWLEDGE, IN ONE PLACE</div><h1>{heading}</h1><p className="page-intro">{intro}</p></div><button className="primary-button heading-save" onClick={() => runCapture('link')}><Plus size={17} /> New memory</button></div>
@@ -166,6 +179,7 @@ function App({ session, onSignOut }: { session: Session; onSignOut: () => void }
         onOpen={open} onClose={() => setSelectedId(null)} onEdit={item => void capture.openEdit(item)} notify={setToast}
         onDeleted={() => { setSelectedId(null); void changed() }} onChanged={() => { setRefreshKey(value => value + 1); void list.load(true) }}
         refreshOrganization={refreshOrganization} />}
+      {checkpointFor !== undefined && <CheckpointForm organization={organization} initialProject={checkpointFor} onClose={() => setCheckpointFor(undefined)} onSaved={saved => { setCheckpointFor(undefined); setToast('Checkpoint saved'); setRefreshKey(value => value + 1); navigate('sessions', saved.id) }} />}
       {capture.elements}
       {toast && <div className="toast" role="status"><Check size={16} /> {toast}</div>}
       {mobileNav && <button className="nav-scrim" aria-label="Close menu" onClick={() => setMobileNav(false)} />}

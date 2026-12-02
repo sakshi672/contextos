@@ -76,6 +76,7 @@ fn mode_for(action: ShortcutAction) -> &'static str {
         ShortcutAction::Palette | ShortcutAction::Recall => "recall",
         ShortcutAction::Remember => "remember",
         ShortcutAction::Compile => "compile",
+        ShortcutAction::Resume => "resume",
     }
 }
 
@@ -192,6 +193,28 @@ async fn compile(state: State<'_, AppState>, objective: String, mode: String) ->
     let base = state.settings.lock().unwrap().base_url.clone();
     let body = serde_json::json!({ "objective": objective, "mode": mode, "destination": "generic_ai" });
     state.client.post(&base, "/v1/token/context/compile", &body).await
+}
+
+#[tauri::command]
+async fn resume(state: State<'_, AppState>) -> Result<Value, String> {
+    let base = state.settings.lock().unwrap().base_url.clone();
+    state.client.get(&base, "/v1/token/sessions/resume").await
+}
+
+/// Save a work-session checkpoint the user typed in the palette (refused in private mode).
+#[tauri::command]
+async fn checkpoint(state: State<'_, AppState>, objective: String, reason: String, completed: Vec<String>,
+                    next_steps: Vec<String>, open_questions: Vec<String>) -> Result<Value, String> {
+    let base = {
+        let settings = state.settings.lock().unwrap();
+        if settings.private_mode {
+            return Err("Private mode is on: capture is paused.".into());
+        }
+        settings.base_url.clone()
+    };
+    let body = serde_json::json!({ "objective": objective, "checkpoint_reason": reason, "completed": completed,
+                                   "next_steps": next_steps, "open_questions": open_questions, "end_session": true });
+    state.client.post(&base, "/v1/token/sessions", &body).await
 }
 
 #[tauri::command]
@@ -336,7 +359,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            status, pair, unpair, search, get_memory, capture_text, compile, copy_to_clipboard, open_url,
+            status, pair, unpair, search, get_memory, capture_text, compile, resume, checkpoint, copy_to_clipboard, open_url,
             hide_palette, set_private_mode, set_autostart, set_excluded_apps, set_shortcut
         ])
         .run(tauri::generate_context!())

@@ -12,7 +12,7 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   catch (cause) { throw new Error(typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : 'The desktop app could not complete that action.') }
 }
 
-export type ShortcutAction = 'palette' | 'remember' | 'recall' | 'compile'
+export type ShortcutAction = 'palette' | 'remember' | 'recall' | 'compile' | 'resume'
 export type Status = {
   paired: boolean; connected: boolean; email: string | null; device_name: string | null; base_url: string
   private_mode: boolean; autostart: boolean; shortcuts: [string, string][]; shortcut_errors: string[]; excluded_apps: string[]; problem: string | null
@@ -22,6 +22,13 @@ export type Preview = SearchItem & { preview: string; preview_truncated: boolean
 export type PacketItem = { id: string; memory_id: string; title: string; text: string; reason: string; trust_label: string; page_number: number | null; passage_id: string | null }
 export type Packet = { id: string; objective: string; estimated_tokens: number; token_budget: number; sections: { key: string; title: string; items: PacketItem[] }[]; secret_findings: { kind: string; excerpt: string }[] }
 
+type Line = { text: string; why?: string; source: { type: string; id: string; title: string } }
+export type Resume = {
+  working_on: { text: string; project: string | null; started_at: string; ended_at: string | null }
+  why: Line[]; completed: Line[]; problems: Line[]; decisions: Line[]; unresolved: Line[]; next_steps: Line[]
+  resources: { kind: string; value: string; title: string; openable: boolean }[]; note: string
+}
+
 export const bridge = {
   status: () => call<Status>('status'),
   pair: (baseUrl: string, code: string, deviceName: string) => call<Status>('pair', { baseUrl, code, deviceName }),
@@ -30,6 +37,9 @@ export const bridge = {
   getMemory: (id: string) => call<Preview>('get_memory', { id }),
   captureText: (text: string, title?: string, note?: string) => call<SearchItem>('capture_text', { text, title: title || null, note: note || null }),
   compile: (objective: string, mode: 'quick' | 'balanced' | 'deep') => call<Packet>('compile', { objective, mode }),
+  resume: () => call<Resume>('resume'),
+  checkpoint: (objective: string, reason: string, completed: string[], nextSteps: string[], openQuestions: string[]) =>
+    call<{ id: string }>('checkpoint', { objective, reason, completed, nextSteps, openQuestions }),
   copy: (text: string) => call<void>('copy_to_clipboard', { text }),
   openUrl: (url: string) => call<void>('open_url', { url }),
   hide: () => call<void>('hide_palette'),

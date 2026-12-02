@@ -159,3 +159,25 @@ a.secondary-button { text-decoration: none; }
 @media (max-width: 760px) { .packet-item { grid-template-columns: 1fr; } .packet-item-actions { grid-column: 1; grid-row: auto; } .packet-objective { flex-direction: column; align-items: stretch; } }
 .desktop-pairing { border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
 .desktop-pairing h4 { margin: 0; }
+
+/* Work sessions and Resume */
+.topbar-checkpoint { min-height: 32px; padding: 0 11px; }
+.resume-banner { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); border-radius: 14px; padding: 14px 16px; cursor: pointer; }
+.resume-banner span { flex: 1; display: grid; gap: 2px; }
+.resume-banner small { color: var(--ink-2); }
+.resume-banner svg { color: var(--accent); }
+.resume-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 24px; }
+.resume-block h3 { font-size: 14px; margin: 14px 0 6px; color: var(--ink); }
+.resume-block ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.resume-block small { color: var(--ink-2); }
+.cite { font-size: 12px; font-weight: 600; margin-left: 4px; }
+.cite::before { content: "["; } .cite::after { content: "]"; }
+.resource-list { list-style: none; padding: 0 !important; }
+.resource-list li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.resource-list code { font-size: 12px; background: var(--surface-muted); padding: 2px 6px; border-radius: 6px; color: var(--ink); }
+.resource-list a { color: var(--accent); }
+.typed-facts .contents { display: contents; }
+.typed-facts ul { margin: 0; padding-left: 18px; }
+.checkpoint-modal { max-height: 92vh; overflow: auto; width: min(760px, 96vw); }
+.checkpoint-modal label small { color: var(--ink-2); font-weight: 400; }
+@media (max-width: 760px) { .topbar-checkpoint { display: none; } }

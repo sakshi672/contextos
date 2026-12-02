@@ -12,6 +12,7 @@ pub enum ShortcutAction {
     Remember,
     Recall,
     Compile,
+    Resume,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -40,6 +41,7 @@ impl Default for Settings {
                 (ShortcutAction::Remember, "Ctrl+Shift+S".into()),
                 (ShortcutAction::Recall, "Ctrl+Shift+R".into()),
                 (ShortcutAction::Compile, "Ctrl+Shift+I".into()),
+                (ShortcutAction::Resume, "Ctrl+Shift+J".into()),
             ],
         }
     }
@@ -51,10 +53,17 @@ impl Settings {
     }
 
     pub fn load(app: &AppHandle) -> Self {
-        Self::path(app)
+        let mut settings: Self = Self::path(app)
             .and_then(|path| fs::read_to_string(path).ok())
             .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // Settings saved by an older version get defaults for actions added since.
+        for (action, accelerator) in Self::default().shortcuts {
+            if !settings.shortcuts.iter().any(|(existing, _)| *existing == action) {
+                settings.shortcuts.push((action, accelerator));
+            }
+        }
+        settings
     }
 
     pub fn save(&self, app: &AppHandle) -> Result<(), String> {

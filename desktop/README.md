@@ -1,15 +1,15 @@
 # Context OS desktop (Windows first, Tauri 2)
 
-A tray utility with a keyboard-first palette: **Recall** (search and preview), **Remember** (save a note or text you paste yourself), **Compile** (build a context packet, review it, then copy it as Markdown), and **Settings**. It never captures in the background, monitors the clipboard, logs keys, or records the screen. Every capture is something you type or paste and confirm.
+A tray utility with a keyboard-first palette: **Recall** (search and preview), **Remember** (save a note or text you paste yourself), **Resume** (where you left off, plus a quick checkpoint form), **Compile** (build a context packet, review it, then copy it as Markdown), and **Settings**. It never captures in the background, monitors the clipboard, logs keys, or records the screen. Every capture is something you type or paste and confirm.
 
 > **Status (2 December 2026):** the Rust shell is written but has **not been compiled or run**. The development machine has no Rust toolchain or MSVC build tools, and installing system software was not approved. The palette UI type-checks, builds (`npm run desktop:build`), and renders in a normal browser, where it shows "Preview only" because the Rust commands are missing. Expect compile fixes on the first `cargo` build.
 
 ## How it fits together
 
-- `desktop/src/` is the palette UI, a separate Vite entry. It reuses the dashboard's theme tokens (`src/theme-tokens.css`, `src/views.css`, `src/theme.ts`). It calls only these typed Rust commands: `pair`, `unpair`, `status`, `search`, `get_memory`, `capture_text`, `compile`, `copy_to_clipboard`, `open_url` (http/https only), `hide_palette`, `set_private_mode`, `set_autostart`, `set_excluded_apps`, `set_shortcut`. It uses Tauri's IPC directly, so there is no `@tauri-apps/api` dependency.
+- `desktop/src/` is the palette UI, a separate Vite entry. It reuses the dashboard's theme tokens (`src/theme-tokens.css`, `src/views.css`, `src/theme.ts`). It calls only these typed Rust commands: `pair`, `unpair`, `status`, `search`, `get_memory`, `capture_text`, `compile`, `resume`, `checkpoint`, `copy_to_clipboard`, `open_url` (http/https only), `hide_palette`, `set_private_mode`, `set_autostart`, `set_excluded_apps`, `set_shortcut`. It uses Tauri's IPC directly, so there is no `@tauri-apps/api` dependency.
 - `desktop/src-tauri/` is the Rust shell:
   - **Tray menu:** Open, Pause capture (private mode), Quit. Closing the palette hides it; Quit exits.
-  - **Global shortcuts** (official `tauri-plugin-global-shortcut`): `Ctrl+Shift+Space` palette, `Ctrl+Shift+S` Remember, `Ctrl+Shift+R` Recall, `Ctrl+Shift+I` Compile. A failed registration is shown in the palette status bar. Changing a shortcut registers the new one first and keeps the working one if that fails.
+  - **Global shortcuts** (official `tauri-plugin-global-shortcut`): `Ctrl+Shift+Space` palette, `Ctrl+Shift+S` Remember, `Ctrl+Shift+R` Recall, `Ctrl+Shift+I` Compile, and `Ctrl+Shift+J` Resume. A failed registration is shown in the palette status bar. Changing a shortcut registers the new one first and keeps the working one if that fails.
   - **Palette window:** frameless and always on top, centred on the monitor under the cursor. `Esc` hides it, and Windows normally returns focus to the previous window.
   - **Start at sign-in:** off by default (official `tauri-plugin-autostart`).
   - **Credential:** after pairing, the access token is stored in **Windows Credential Manager** (service "Context OS desktop", one entry per server URL) through the `keyring` crate. Only Rust reads it, to call the API with `reqwest`; the webview never receives it.
@@ -18,7 +18,7 @@ A tray utility with a keyboard-first palette: **Recall** (search and preview), *
 - **Server side** (already built and tested):
   - `POST /v1/desktop/pairings` (web session) creates a one-use code valid for 10 minutes.
   - `POST /v1/desktop/pair` exchanges the code and a device name for a desktop token: scopes read, capture, and compile; 90 days.
-  - Palette routes: `GET /v1/token/search`, `GET /v1/token/memories/{id}/preview`, `POST /v1/token/captures/text`, `POST /v1/token/context/compile`, and `POST /v1/token/revoke` (used by Unpair).
+  - Palette routes: `GET /v1/token/search`, `GET /v1/token/memories/{id}/preview`, `POST /v1/token/captures/text`, `POST /v1/token/context/compile`, `GET /v1/token/sessions/resume`, `POST /v1/token/sessions` (checkpoint), and `POST /v1/token/revoke` (used by Unpair).
   - Desktop devices appear, and can be revoked, under Settings → Access tokens in the web app.
 
 ## Prerequisites (one time, on Windows)
@@ -56,6 +56,7 @@ Tick these in `IMPLEMENTATION_CHECKLIST.md` only after doing them on a real buil
 - [ ] **Revoke:** revoking the device in the web app makes the status bar show "Not connected" and blocks search, capture, and compile.
 - [ ] **Recall:** arrow keys and Enter work. The preview shows text, related memories, and trust labels (superseded or unconfirmed). Open source only opens http(s) links.
 - [ ] **Remember:** Ctrl+Enter saves, and the memory appears in the web app with "Captured from desktop app …".
+- [ ] **Resume and Checkpoint:** `Ctrl+Shift+J` shows the latest session with cited items. Links open only on click. A checkpoint saved in the palette appears in the web app's Work sessions, and private mode blocks it.
 - [ ] **Compile:** the packet shows; Copy stays disabled until you tick the review box and while possible secrets are present. The pasted Markdown has numbered sources.
 - [ ] **Autostart:** off by default. When turned on, the app starts at sign-in; when turned off, it no longer does.
 - [ ] **Themes:** Light, Dark, and Match system follow the setting.
