@@ -11,7 +11,7 @@ from .ai_clues import interpret, reasons
 from .ai_provider import EMBEDDING_MODEL, ProviderError, configured, embed
 from .auth import current_session
 from .database import connection
-from .memories import FIELDS
+from .memories import FIELDS, Currency, MemoryType
 from .search import _FILTERS, search_memories
 
 router = APIRouter(prefix="/v1/ai", tags=["ai"])
@@ -24,12 +24,15 @@ def hybrid_search(q: str = Query(default="", max_length=200), session: dict = De
                   date_from: date | None = None, date_to: date | None = None,
                   project_id: uuid.UUID | None = None, tag_id: uuid.UUID | None = None,
                   collection_id: uuid.UUID | None = None,
+                  memory_type: Literal["all"] | MemoryType = "all",
+                  currency: Literal["all"] | Currency = "all",
                   limit: int = Query(default=20, ge=1, le=100),
                   offset: int = Query(default=0, ge=0)) -> dict:
     def words(page_limit=limit, page_offset=offset):
         return search_memories(q=q, session=session, kind=kind, domain=domain,
                                date_from=date_from, date_to=date_to, project_id=project_id,
                                tag_id=tag_id, collection_id=collection_id,
+                               memory_type=memory_type, currency=currency,
                                limit=page_limit, offset=page_offset)["data"]
 
     keyword = words(100, 0)
@@ -61,7 +64,7 @@ def hybrid_search(q: str = Query(default="", max_length=200), session: dict = De
     settle(account_id, estimate, tokens)
     filter_params = (account_id, kind, kind, domain, domain, date_from, date_from,
                      date_to, date_to, project_id, project_id, tag_id, tag_id,
-                     collection_id, collection_id)
+                     collection_id, collection_id, memory_type, memory_type, currency, currency)
     with connection() as db:
         semantic = db.execute(f"""SELECT {', '.join('m.' + field.strip() for field in FIELDS.split(','))},
             1 - (e.embedding <=> %s::vector) AS semantic_score,

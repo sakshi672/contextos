@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
+import type { EntityType } from './memoryModel'
 
 type SourceRef = { memory_id: string; title: string; page_number: number | null; quote: string }
 type Suggestion = {
@@ -8,14 +9,14 @@ type Suggestion = {
   memory_id: string
   related_memory_id: string | null
   label: string | null
-  entity_type: string | null
+  entity_type: EntityType | null
   source_refs: SourceRef[]
   model: string
   evidence: string
   memory_title: string
   related_title: string | null
 }
-type Entity = { id: string; name: string; entity_type: string; evidence: string; provenance: string }
+type Entity = { id: string; name: string; entity_type: EntityType; evidence: string; provenance: string }
 
 export function SuggestionPanel({ projectId, memoryId, onOpen, onChanged }: {
   projectId?: string

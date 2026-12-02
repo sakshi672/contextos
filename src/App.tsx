@@ -12,13 +12,14 @@ import { Annotations, MarkedText, type Annotation, type PdfPage } from './Annota
 import { AISettings, type AIConfig } from './AISettings'
 import { AssistPanel } from './AssistPanel'
 import { SuggestionPanel } from './SuggestionPanel'
+import type { TemporalFields } from './memoryModel'
 
 type Kind = 'note' | 'link' | 'snippet'
 type MemoryKind = Kind | 'document' | 'web_page' | 'image' | 'pdf'
 type Filter = 'all' | MemoryKind
 type Sort = 'recent' | 'updated' | 'title'
 const PAGE_SIZE = 20
-type Memory = {
+type Memory = TemporalFields & {
   id: string
   title: string
   kind: MemoryKind
@@ -40,7 +41,7 @@ type Memory = {
   page_number?: number | null
   organization?: Organization
 }
-type StoredMemory = {
+type StoredMemory = TemporalFields & {
   id: string; title: string; kind: MemoryKind; source_uri: string | null;
   user_note: string; captured_at: string; updated_at: string; status: string; capture_reason: string | null;
   has_screenshot?: boolean

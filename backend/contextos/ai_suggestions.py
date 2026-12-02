@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from .ai_provider import EMBEDDING_MODEL
 from .auth import current_session, write_session
 from .database import connection
+from .exploration import AI_RELATION_TYPES
 
 router = APIRouter(prefix="/v1/ai", tags=["ai"])
 THEME_MODEL = "local:recurring-terms-v1"
@@ -176,7 +177,7 @@ def review_suggestion(suggestion_id: uuid.UUID, payload: Review,
                     (uuid.uuid4(), account_id, item["memory_id"], item["related_memory_id"], item["evidence"]))
             elif item["kind"] == "relationship":
                 refs = item["source_refs"]
-                if len(refs) != 2 or item["label"] not in ("supports", "contradicts", "inspired_by", "references"):
+                if len(refs) != 2 or item["label"] not in AI_RELATION_TYPES:
                     raise HTTPException(409, detail="Relationship evidence is unavailable")
                 explanation = (f"AI suggestion approved by user: {item['evidence']} "
                     f"Sources: {refs[0]['quote']} / {refs[1]['quote']}")[:2000]

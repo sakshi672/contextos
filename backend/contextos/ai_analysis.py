@@ -11,10 +11,11 @@ from .ai_budget import refund, reserve, settle
 from .ai_provider import ANSWER_MODEL, ProviderError, configured, generate
 from .auth import write_session, current_session
 from .database import connection
+from .exploration import AI_RELATION_TYPES
 
 router = APIRouter(prefix="/v1/ai", tags=["ai"])
-RELATIONS = ("supports", "contradicts", "inspired_by", "references")
-ENTITY_TYPES = ("person", "organization", "place", "product", "concept")
+RELATIONS = AI_RELATION_TYPES
+ENTITY_TYPES = ("person", "organization", "place", "product", "concept", "project", "idea", "technology", "event")
 
 ANALYSIS_SCHEMA = {
     "type": "object", "additionalProperties": False,
