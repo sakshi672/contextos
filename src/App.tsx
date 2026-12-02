@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, Clock3, Compass, FileText, FolderKanban, GitBranch,
-  History, Home, Inbox, Layers, Link2, Menu, Plus, Scale, Search, Settings, SlidersHorizontal, Sparkles,
+  History, Home, Inbox, Layers, Link2, ShieldCheck, Menu, Plus, Scale, Search, Settings, SlidersHorizontal, Sparkles,
 } from 'lucide-react'
 import { api, type Session } from './api'
 import { type AIConfig } from './AISettings'
@@ -22,6 +22,7 @@ import { HomeView, InboxView } from './views/HomeViews'
 import { MemoryListView, type CaptureAction } from './views/MemoryListView'
 import { CorrectionsView, PreferencesView } from './views/RulesViews'
 import { SettingsView } from './views/SettingsView'
+import { PrivacyView } from './views/PrivacyView'
 
 const HEADINGS: Record<RouteName, [ReactNode, string, string]> = {
   home: [<>Good things are worth<br /><em>remembering.</em></>, 'An overview of what you saved and what needs you.', 'Home'],
@@ -37,6 +38,7 @@ const HEADINGS: Record<RouteName, [ReactNode, string, string]> = {
   packets: [<>Bring your context<br /><em>with you.</em></>, 'Compile reviewed, cited context to paste into an AI assistant or document.', 'Context packets'],
   sessions: [<>Pick up where<br /><em>you left off.</em></>, 'Checkpoints you saved before meetings, breaks, and switches.', 'Work sessions'],
   resume: [<>Resume the task,<br /><em>not just the tabs.</em></>, 'Rebuilt from your last checkpoint and what changed since.', 'Resume'],
+  privacy: [<>What you keep,<br /><em>what you share.</em></>, 'What is stored, what left Context OS, and who has access.', 'Privacy center'],
   settings: [<>Your memory,<br /><em>your choice.</em></>, 'Appearance, access tokens, and Intelligent Memory.', 'Settings'],
 }
 
@@ -130,6 +132,7 @@ function App({ session, onSignOut }: { session: Session; onSignOut: () => void }
     case 'packets': content = <PacketsView param={route.param} organization={organization} onOpen={open} notify={setToast} />; break
     case 'sessions': content = <SessionsView param={route.param} organization={organization} notify={setToast} onCheckpoint={project => setCheckpointFor(project ?? '')} />; break
     case 'resume': content = <ResumeView projectId={route.param} organization={organization} onOpen={open} notify={setToast} onCheckpoint={project => setCheckpointFor(project ?? '')} />; break
+    case 'privacy': content = <PrivacyView email={session.email} aiSettings={aiSettings} onAIChanged={setAISettings} notify={setToast} onAccountDeleted={() => { window.location.hash = ''; window.location.reload() }} />; break
     case 'settings': content = <SettingsView section={route.param} aiSettings={aiSettings} onAIChanged={setAISettings} organization={organization} theme={theme} onTheme={setTheme} notify={setToast} />; break
   }
 
@@ -156,6 +159,7 @@ function App({ session, onSignOut }: { session: Session; onSignOut: () => void }
           <div className="nav-label">YOUR DATA</div>
           <a className="nav-item" href="/v1/export" download="contextos-export.zip"><BookOpen size={18} /> Export your data <ArrowRight size={15} className="nav-end" /></a>
           <button className="nav-item" disabled={capture.importing} onClick={() => { setMobileNav(false); capture.importPick() }}><BookOpen size={18} /> {capture.importing ? 'Importing...' : 'Import data'} <Plus size={15} className="nav-end" /></button>
+          <button aria-current={route.name === 'privacy' ? 'page' : undefined} className={route.name === 'privacy' ? 'nav-item active' : 'nav-item'} onClick={() => go('privacy')}><ShieldCheck size={18} /> Privacy center</button>
           <button aria-current={route.name === 'settings' ? 'page' : undefined} className={route.name === 'settings' ? 'nav-item active' : 'nav-item'} onClick={() => go('settings')}><Settings size={18} /> Settings</button>
         </nav>
         <div className="sidebar-bottom"><div className="phase-chip"><span className="phase-dot" /> Building the foundation</div><div className="sidebar-footer">A quieter way to remember.</div></div>

@@ -92,6 +92,16 @@ export function MemoryDetail({ memoryId, preview, organization, aiEnabled, targe
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [error, setError] = useState('')
   const previewStatus = preview?.status
+  const [secrets, setSecrets] = useState<{ findings: { field: string; kind: string; excerpt: string }[]; can_redact_saved_text: boolean } | null>(null)
+  const [redactVersion, setRedactVersion] = useState(0)
+  useEffect(() => {
+    let live = true
+    setSecrets(null)
+    api<{ redact_on_capture: boolean }>('/account/preferences').then(prefs => prefs.redact_on_capture
+      ? api<{ findings: { field: string; kind: string; excerpt: string }[]; can_redact_saved_text: boolean }>(`/memories/${memoryId}/secrets`).then(value => { if (live) setSecrets(value) })
+      : undefined).catch(() => undefined)
+    return () => { live = false }
+  }, [memoryId, redactVersion])
   useEffect(() => {
     let live = true
     api<StoredMemory>(`/memories/${memoryId}`).then(row => { if (live) setLoaded(fromStored(row)) })
@@ -106,7 +116,7 @@ export function MemoryDetail({ memoryId, preview, organization, aiEnabled, targe
     let live = true
     api<{ body: string }>(`/memories/${selected.id}/content`).then(value => { if (live) setExtracted(value.body) }).catch(() => { if (live) setExtracted(null) })
     return () => { live = false }
-  }, [selected?.id, selected?.kind, selected?.status])
+  }, [selected?.id, selected?.kind, selected?.status, redactVersion])
   useEffect(() => {
     if (selected?.kind !== 'pdf') { setPdfPages([]); return }
     let live = true
@@ -142,6 +152,8 @@ export function MemoryDetail({ memoryId, preview, organization, aiEnabled, targe
         <div className="detail-kicker">{kicker} <span>·</span> {formatDate(selected.captured_at)}</div>
         <h2>{selected.title}</h2>
         <TrustLabels labels={selected.status_labels} />
+        {secrets && secrets.findings.length > 0 && <div className="secret-warning" role="status"><div><strong>Possible secrets in this memory</strong><ul>{secrets.findings.map((item, index) => <li key={index}>{item.kind.replaceAll('_', ' ')} ({item.excerpt}) in the {item.field === 'note' ? 'note — edit the note to remove it' : 'saved text'}</li>)}</ul>
+          {secrets.can_redact_saved_text && <button className="primary-button" onClick={() => void api(`/memories/${selected.id}/redact`, { method: 'POST' }).then(() => { notify('Saved a redacted version; the original version is kept'); setRedactVersion(value => value + 1); onChanged() }).catch(cause => setError(errorText(cause, 'Could not redact.')))}>Use a redacted copy of the saved text</button>}</div></div>}
         {typed && selected.details && <p className="detail-note typed-statement">{String(selected.details.statement ?? selected.details.corrected_statement ?? '')}</p>}
         {selected.source_url && <a className="source-link" href={selected.source_url} target="_blank" rel="noopener noreferrer">{domain(selected.source_url)} <ExternalLink size={15} /></a>}
         {['document', 'image', 'pdf'].includes(selected.kind) && <a className="source-link" href={`/v1/uploads/${selected.id}/original`}>Download original <ExternalLink size={15} /></a>}

@@ -75,7 +75,7 @@ export function HomeView({ refreshKey, onOpen, onCapture }: { refreshKey: number
       </section>
       <section className="explore-create"><div className="section-kicker">CAPTURE</div><h3>Save something</h3>
         <div className="home-actions"><button className="secondary-button" onClick={() => onCapture('link')}><Link2 size={16} /> Save a link</button><button className="secondary-button" onClick={() => onCapture('note')}><FileText size={16} /> Write a note</button><button className="secondary-button" onClick={() => navigate('decisions')}><Scale size={16} /> Record a decision</button><button className="secondary-button" onClick={() => navigate('corrections')}><CheckCircle2 size={16} /> Record a correction</button><button className="secondary-button" onClick={() => navigate('packets')}><Layers size={16} /> Compile context</button></div>
-        <p className="field-help">Not built yet: the privacy center. They will appear here when they exist.</p>
+        <p className="field-help"> They will appear here when they exist.</p>
       </section>
     </div>
   </div>

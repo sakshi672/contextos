@@ -181,3 +181,11 @@ a.secondary-button { text-decoration: none; }
 .checkpoint-modal { max-height: 92vh; overflow: auto; width: min(760px, 96vw); }
 .checkpoint-modal label small { color: var(--ink-2); font-weight: 400; }
 @media (max-width: 760px) { .topbar-checkpoint { display: none; } }
+
+/* Privacy center */
+.danger-zone { border-color: var(--danger); }
+.danger-button { border: 1px solid var(--danger); background: var(--danger); color: var(--surface); border-radius: 9px; min-height: 39px; padding: 0 15px; display: inline-flex; align-items: center; gap: 8px; font-weight: 650; cursor: pointer; }
+.danger-button:disabled { opacity: .5; cursor: not-allowed; }
+.sent-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.sent-list small, .privacy-view .typed-muted { color: var(--ink-2); }
+.privacy-view h3 svg { vertical-align: -3px; color: var(--success); }
