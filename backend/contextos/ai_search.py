@@ -16,6 +16,7 @@ from .ai_clues import interpret, reasons
 from .ai_provider import ProviderError, configured, embed, embedding_model, vector_literal
 from .auth import current_session
 from .database import connection
+from .privacy import record_provider_call, redact_outgoing
 from .memories import FIELDS, Currency, MemoryType
 from .retrieval import RANKING, trust_labels
 from .search import _FILTERS, search_memories
@@ -93,7 +94,8 @@ def hybrid_search(q: str = Query(default="", max_length=200), session: dict = De
     except Exception as exc:
         return keyword_only("limit_reached" if getattr(exc, "status_code", None) == 429 else "unavailable")
     try:
-        vector, tokens = embed(q.strip())
+        outgoing, hidden = redact_outgoing(q.strip())
+        vector, tokens = embed(outgoing)
     except ProviderError:
         refund(account_id, estimate, month)
         return keyword_only("provider_error")
@@ -101,6 +103,7 @@ def hybrid_search(q: str = Query(default="", max_length=200), session: dict = De
         refund(account_id, estimate, month)
         raise
     settle(account_id, estimate, tokens, month)
+    record_provider_call(account_id, "search_query", embedding_model(), tokens, hidden)
 
     keyword = words(RANKING.keyword_candidates, 0)
     filter_params = (account_id, kind, kind, domain, domain, date_from, date_from,

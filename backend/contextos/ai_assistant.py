@@ -14,6 +14,7 @@ from .ai_provider import (ProviderError, answer_model, configured, embed, embedd
                           vector_literal)
 from .auth import write_session
 from .database import connection
+from .privacy import record_provider_call, redact_outgoing
 from .retrieval import RANKING
 
 router = APIRouter(prefix="/v1/ai", tags=["ai"])
@@ -179,7 +180,8 @@ def _question_vector(account_id, payload: AssistRequest):
     except HTTPException:
         return None
     try:
-        vector, tokens = embed(text)
+        outgoing, hidden = redact_outgoing(text)
+        vector, tokens = embed(outgoing)
     except ProviderError:
         refund(account_id, estimate, month)
         return None
@@ -187,6 +189,7 @@ def _question_vector(account_id, payload: AssistRequest):
         refund(account_id, estimate, month)
         raise
     settle(account_id, estimate, tokens, month)
+    record_provider_call(account_id, "question_embedding", embedding_model(), tokens, hidden)
     return vector
 
 
@@ -229,13 +232,16 @@ def assist(payload: AssistRequest, session: dict = Depends(write_session)) -> di
     estimate = min(100000, len(prompt.encode("utf-8")) + 6000)
     month = reserve(account_id, estimate)
     try:
-        result, input_tokens, output_tokens = generate(instructions, prompt, ANSWER_SCHEMA, 1200)
+        outgoing, hidden = redact_outgoing(prompt)
+        result, input_tokens, output_tokens = generate(instructions, outgoing, ANSWER_SCHEMA, 1200)
     except Exception as exc:
         refund(account_id, estimate, month)
         if isinstance(exc, ProviderError):
             raise HTTPException(503, detail="AI provider is unavailable") from exc
         raise
     settle(account_id, estimate, input_tokens + output_tokens, month)
+    record_provider_call(account_id, "answer", answer_model(), input_tokens + output_tokens, hidden,
+                         [source["memory_id"] for source in sources])
     allowed = {source["source_id"]: source for source in sources}
     claims = result.get("claims")
     if not isinstance(result.get("answer"), str) or not isinstance(claims, list) or len(claims) > 30:

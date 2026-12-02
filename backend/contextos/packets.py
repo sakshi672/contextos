@@ -15,11 +15,12 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .ai_budget import refund, reserve, settle
-from .ai_provider import ProviderError, configured, embed
+from .ai_provider import ProviderError, configured, embed, embedding_model
 from .api_tokens import TokenContext, token_session
 from .auth import current_session, write_session
 from .compiler import ITEM_OVERHEAD, MODE_BUDGETS, SECTION_TITLES, SECTIONS, compile_items, estimate_tokens
 from .database import connection
+from .privacy import record_provider_call, redact_outgoing
 from .secret_scan import redact, scan
 
 router = APIRouter(prefix="/v1", tags=["context packets"])
@@ -77,7 +78,8 @@ def _objective_vector(account_id, objective: str):
     except HTTPException:
         return None, "keyword_budget"
     try:
-        vector, tokens = embed(objective)
+        outgoing, hidden = redact_outgoing(objective)
+        vector, tokens = embed(outgoing)
     except ProviderError:
         refund(account_id, estimate, month)
         return None, "keyword_provider_error"
@@ -85,6 +87,7 @@ def _objective_vector(account_id, objective: str):
         refund(account_id, estimate, month)
         raise
     settle(account_id, estimate, tokens, month)
+    record_provider_call(account_id, "compile_embedding", embedding_model(), tokens, hidden)
     return vector, "hybrid"
 
 

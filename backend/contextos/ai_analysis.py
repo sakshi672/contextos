@@ -11,6 +11,7 @@ from .ai_budget import refund, reserve, settle
 from .ai_provider import ProviderError, answer_model, configured, generate
 from .auth import write_session, current_session
 from .database import connection
+from .privacy import record_provider_call, redact_outgoing
 from .exploration import AI_RELATION_TYPES
 
 router = APIRouter(prefix="/v1/ai", tags=["ai"])
@@ -80,13 +81,15 @@ def analyze_suggestions(payload: AnalyzeRequest, session: dict = Depends(write_s
     estimate = len(prompt.encode("utf-8")) + len(instructions.encode("utf-8")) + 4000
     month = reserve(account_id, estimate)
     try:
-        result, input_tokens, output_tokens = generate(instructions, prompt, ANALYSIS_SCHEMA, 800)
+        outgoing, hidden = redact_outgoing(prompt)
+        result, input_tokens, output_tokens = generate(instructions, outgoing, ANALYSIS_SCHEMA, 800)
     except Exception as exc:
         refund(account_id, estimate, month)
         if isinstance(exc, ProviderError):
             raise HTTPException(503, detail="AI provider is unavailable") from exc
         raise
     settle(account_id, estimate, input_tokens + output_tokens, month)
+    record_provider_call(account_id, "analysis", answer_model(), input_tokens + output_tokens, hidden, ids)
     if not isinstance(result, dict):
         raise HTTPException(502, detail="AI proposals could not be verified")
     relationship = result.get("relationship")

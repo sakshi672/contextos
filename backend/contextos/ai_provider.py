@@ -123,7 +123,9 @@ def embed_many(texts: list[str]) -> tuple[list[list[float]], int]:
     selected = provider()
     if selected is None:
         raise ProviderError("AI provider is not configured on this server")
-    vectors, tokens = selected.embed_many(embedding_model(), texts)
+    # Defence in depth: callers already redact, but nothing with a likely secret leaves here.
+    from .secret_scan import redact
+    vectors, tokens = selected.embed_many(embedding_model(), [redact(text) for text in texts])
     if len(vectors) != len(texts) or any(len(vector) != EMBEDDING_DIMENSIONS for vector in vectors):
         raise ProviderError("AI provider returned an invalid embedding")
     return vectors, tokens
@@ -138,7 +140,8 @@ def generate(instructions: str, prompt: str, schema: dict, max_output_tokens: in
     selected, model = provider(), answer_model()
     if selected is None or model is None:
         raise ProviderError("AI answers are not configured on this server")
-    return selected.generate(model, instructions, prompt, schema, max_output_tokens)
+    from .secret_scan import redact
+    return selected.generate(model, instructions, redact(prompt), schema, max_output_tokens)
 
 
 def vector_literal(vector: list[float]) -> str:

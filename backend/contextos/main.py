@@ -26,6 +26,8 @@ from .api_tokens import router as api_tokens_router
 from .packets import router as packets_router
 from .desktop import router as desktop_router
 from .sessions import router as sessions_router
+from .account import router as account_router
+from .privacy import router as privacy_router
 
 app = FastAPI(title="Context OS API", version="0.1.0", docs_url=None, redoc_url=None)
 app.include_router(auth_router)
@@ -50,6 +52,8 @@ app.include_router(api_tokens_router)
 app.include_router(packets_router)
 app.include_router(desktop_router)
 app.include_router(sessions_router)
+app.include_router(account_router)
+app.include_router(privacy_router)
 
 
 @app.middleware("http")

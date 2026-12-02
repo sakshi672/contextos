@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from .ai_budget import refund, reserve, settle
 from .ai_provider import ProviderError, configured, embed, embed_many, embedding_model, vector_literal
 from .database import connection
+from .privacy import record_provider_call, redact_outgoing
 
 log = logging.getLogger(__name__)
 MAX_EMBED_CHARS = 12000
@@ -132,8 +133,10 @@ def run_once(account_id=None) -> bool:
         if text and not (prior and prior["source_sha256"] == memory_digest):
             estimate = len(text.encode("utf-8")) + 100
             reservation = (reserve(owner, estimate), estimate)
-            vector, tokens = embed(text)
+            outgoing, hidden = redact_outgoing(text)
+            vector, tokens = embed(outgoing)
             settle(owner, estimate, tokens, reservation[0])
+            record_provider_call(owner, "embedding", model, tokens, hidden, [memory_id])
             reservation = None
             with connection() as db:
                 current = source_for(db, owner, memory_id)
@@ -157,8 +160,10 @@ def run_once(account_id=None) -> bool:
             batch = batch_work[start:start + PASSAGE_BATCH]
             estimate = sum(len(item["text"].encode("utf-8")) for item in batch) + 100
             reservation = (reserve(owner, estimate), estimate)
-            vectors, tokens = embed_many([item["text"] for item in batch])
+            outgoing = [redact_outgoing(item["text"]) for item in batch]
+            vectors, tokens = embed_many([text for text, _ in outgoing])
             settle(owner, estimate, tokens, reservation[0])
+            record_provider_call(owner, "embedding", model, tokens, sum(count for _, count in outgoing), [memory_id])
             reservation = None
             share = tokens // max(1, len(batch))
             with connection() as db:
