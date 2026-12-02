@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, Clock3, Compass, FileText, FolderKanban, GitBranch,
-  Home, Inbox, Link2, Menu, Plus, Scale, Search, Settings, SlidersHorizontal, Sparkles,
+  Home, Inbox, Layers, Link2, Menu, Plus, Scale, Search, Settings, SlidersHorizontal, Sparkles,
 } from 'lucide-react'
 import { api, type Session } from './api'
 import { type AIConfig } from './AISettings'
@@ -15,6 +15,7 @@ import { navigate, useRoute, type RouteName } from './router'
 import { SuggestionPanel } from './SuggestionPanel'
 import { useTheme } from './theme'
 import { DecisionsView } from './views/DecisionsView'
+import { PacketsView } from './views/PacketsView'
 import { HomeView, InboxView } from './views/HomeViews'
 import { MemoryListView, type CaptureAction } from './views/MemoryListView'
 import { CorrectionsView, PreferencesView } from './views/RulesViews'
@@ -31,12 +32,13 @@ const HEADINGS: Record<RouteName, [ReactNode, string, string]> = {
   decisions: [<>Remember what<br /><em>you decided.</em></>, 'Decisions with their reasoning, alternatives, and history.', 'Decisions'],
   corrections: [<>Correct once,<br /><em>reuse the lesson.</em></>, 'Corrections you have made, with where and when they apply.', 'Corrections'],
   preferences: [<>Your way of<br /><em>working.</em></>, 'Preferences you have approved, with scopes and dates.', 'Preferences'],
+  packets: [<>Bring your context<br /><em>with you.</em></>, 'Compile reviewed, cited context to paste into an AI assistant or document.', 'Context packets'],
   settings: [<>Your memory,<br /><em>your choice.</em></>, 'Appearance, access tokens, and Intelligent Memory.', 'Settings'],
 }
 
 type NavItem = [RouteName, string, typeof Home, string?]
 const NAV: [string, NavItem[]][] = [
-  ['WORKSPACE', [['home', 'Home', Home], ['inbox', 'Inbox', Inbox], ['memories', 'Memories', Compass], ['search', 'Search', Search, '⌘ K']]],
+  ['WORKSPACE', [['home', 'Home', Home], ['inbox', 'Inbox', Inbox], ['memories', 'Memories', Compass], ['search', 'Search', Search, '⌘ K'], ['packets', 'Context packets', Layers]]],
   ['KNOWLEDGE', [['decisions', 'Decisions', Scale], ['corrections', 'Corrections', CheckCircle2], ['preferences', 'Preferences', SlidersHorizontal]]],
   ['EXPLORE', [['projects', 'Projects', FolderKanban], ['graph', 'Graph', GitBranch], ['timeline', 'Timeline', Clock3]]],
 ]
@@ -114,6 +116,7 @@ function App({ session, onSignOut }: { session: Session; onSignOut: () => void }
     case 'decisions': content = <DecisionsView organization={organization} onOpen={open} notify={setToast} />; break
     case 'corrections': content = <CorrectionsView organization={organization} onOpen={open} notify={setToast} />; break
     case 'preferences': content = <PreferencesView organization={organization} onOpen={open} notify={setToast} />; break
+    case 'packets': content = <PacketsView param={route.param} organization={organization} onOpen={open} notify={setToast} />; break
     case 'settings': content = <SettingsView section={route.param} aiSettings={aiSettings} onAIChanged={setAISettings} organization={organization} theme={theme} onTheme={setTheme} notify={setToast} />; break
   }
 

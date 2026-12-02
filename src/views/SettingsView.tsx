@@ -12,7 +12,7 @@ type Token = { id: string; name: string; client_kind: ClientKind; scopes: Scope[
 type LogEntry = { id: string; at: string; method: string; route: string; status_code: number | null; memories: { id: string; title: string | null }[] }
 
 const scopeHelp: Record<Scope, string> = {
-  capture: 'Save new captures', read: 'Search and read memories', compile: 'Build context packets (not built yet)',
+  capture: 'Save new captures', read: 'Search and read memories', compile: 'Compile and read context packets',
   write_proposals: 'Propose decisions or corrections for your review (not built yet)',
 }
 const kindLabels: Record<ClientKind, string> = { desktop: 'Desktop app', mcp: 'MCP client', api: 'API script', extension: 'Browser extension' }
