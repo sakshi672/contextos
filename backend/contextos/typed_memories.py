@@ -154,7 +154,8 @@ def check_scope(db, account_id, scope: str, scope_ref: str | None, expires_at=No
             project_id = uuid.UUID(scope_ref)
         except ValueError as exc:
             raise HTTPException(422, detail="Project scope needs a project ID") from exc
-        if not db.execute("SELECT 1 FROM projects WHERE id = %s AND account_id = %s",
+        # FOR SHARE blocks a concurrent project deletion until this scope is saved.
+        if not db.execute("SELECT 1 FROM projects WHERE id = %s AND account_id = %s FOR SHARE",
                           (project_id, account_id)).fetchone():
             raise HTTPException(404, detail="Project not found")
         return str(project_id)
