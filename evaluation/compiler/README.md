@@ -31,7 +31,9 @@ The script creates an isolated schema, seeds the corpus through the app's own fu
 - **cite**: share of included items whose citation is valid (the memory exists in the account, any passage belongs to it, and the item text comes from that memory; conflict notes only need the memory to exist). Baselines paste whole memories, so their citations are trivially valid.
 - **tok**: estimated tokens; **ms**: median latency of five in-process runs including database round trips.
 
-## Results recorded on 2 December 2026
+## Results recorded on 3 December 2026
+
+Compiler rows were re-run after a fix that prefers a memory's saved text over a title-only match for the same memory, and keeps the earliest-saved of near-identical sources. Baseline rows are unchanged.
 
 Hardware: AMD64 Family 23 Model 104 (12 logical CPUs), Windows 11, Python 3.13.5, PostgreSQL 17 with pgvector 0.8 in Docker on the same machine.
 
@@ -39,8 +41,8 @@ Hardware: AMD64 Family 23 Model 104 (12 logical CPUs), Windows 11, Python 3.13.5
 
 | Method | rel | req | irr | irr% | stale | unconf | cite | items | tok | ms |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compiler_keyword | 0.48 | 1.00 | 0.33 | 0.06 | 0 | 0 | 1.00 | 7.7 | 219 | 86 |
-| compiler_hybrid | 0.48 | 1.00 | 0.33 | 0.06 | 0 | 0 | 1.00 | 7.7 | 221 | 104 |
+| compiler_keyword | 0.31 | 1.00 | 0.00 | 0.00 | 0 | 0 | 1.00 | 7 | 207 | 103 |
+| compiler_hybrid | 0.31 | 1.00 | 0.00 | 0.00 | 0 | 0 | 1.00 | 7 | 210 | 127 |
 | keyword_topk | 0.90 | 0.56 | 0.33 | 0.06 | 1.33 | 0 | 1.00 | 5.7 | 229 | 134 |
 | hybrid_topk | 0.64 | 0.00 | 1.67 | 0.33 | 0 | 0 | 1.00 | 5.0 | 235 | 357 |
 | recency_topk | 0.48 | 0.56 | 1.67 | 0.21 | 1 | 1 | 1.00 | 8.0 | 246 | 84 |
@@ -50,8 +52,8 @@ Hardware: AMD64 Family 23 Model 104 (12 logical CPUs), Windows 11, Python 3.13.5
 
 | Method | rel | req | irr | irr% | stale | unconf | cite | items | tok | ms |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compiler_keyword | 1.00 | 1.00 | 1.33 | 0.12 | 0 | 0 | 1.00 | 15.7 | 486 | 87 |
-| compiler_hybrid | 1.00 | 1.00 | 3.00 | 0.25 | 0 | 0 | 1.00 | 20.0 | 601 | 104 |
+| compiler_keyword | 1.00 | 1.00 | 1.33 | 0.12 | 0 | 0 | 1.00 | 12.667 | 434 | 105 |
+| compiler_hybrid | 1.00 | 1.00 | 3.00 | 0.25 | 0 | 0 | 1.00 | 15 | 514 | 124 |
 | keyword_topk | 1.00 | 0.56 | 1.33 | 0.11 | 1.67 | 0.67 | 1.00 | 9.7 | 379 | 128 |
 | hybrid_topk | 1.00 | 0.56 | 3.00 | 0.21 | 2 | 1 | 1.00 | 14.0 | 510 | 364 |
 | recency_topk | 1.00 | 0.56 | 3.00 | 0.21 | 2 | 1 | 1.00 | 14.0 | 510 | 88 |
@@ -60,7 +62,7 @@ Hardware: AMD64 Family 23 Model 104 (12 logical CPUs), Windows 11, Python 3.13.5
 ## What this shows, and what it does not
 
 - On this set the compiler always included the required decisions and corrections and never included stale items without a label or unconfirmed proposals; the baselines did both.
-- **Where the compiler is worse:** at the tight budget its relevant-item coverage (0.48) is well below keyword top-k (0.90). It spends the budget first on corrections, decisions, constraints, rejected alternatives, and applicable preferences, which leaves little room for source evidence. Whether that trade-off is right depends on the task and needs real-user evaluation.
+- **Where the compiler is worse:** at the tight budget its relevant-item coverage (0.31) is well below keyword top-k (0.90). It fell from 0.48 after the fix above, because each source item now carries its saved text rather than just a title, so fewer fit; in exchange it includes no irrelevant items at that budget. It spends the budget first on corrections, decisions, constraints, rejected alternatives, and applicable preferences, which leaves little room for source evidence. Whether that trade-off is right depends on the task and needs real-user evaluation.
 - With the fake embedding at the larger budget, `compiler_hybrid` includes more irrelevant items (3.0 per task) than `compiler_keyword` (1.3) and uses more tokens: vector retrieval has no similarity floor, so every project memory becomes a candidate. A floor (or a real model) needs evaluating before enabling hybrid compilation widely.
 - The keyword fallback that matches any word (used when no item matches every word) also lets broad matches such as "app" pull in irrelevant items.
 - Citation validity is 1.0 for every method; for baselines that is by construction.

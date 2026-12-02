@@ -66,6 +66,7 @@ class Item:
     exclusion_reason: str | None = None
     currency: str = "current"
     key: str = ""
+    captured_at: object = None
     tokens: int = 0
     ordinal: int = 0
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
@@ -173,6 +174,17 @@ def retrieve_evidence(db, account_id, objective: str, project_id, restrict_ids, 
             ORDER BY e.embedding <=> %s::vector, m.id LIMIT %s""",
             (account_id, model, *scope_params, literal, limit)).fetchall(),
             lambda row: ("m", str(row["memory_id"])), "semantic match in title or note")
+    # A title-only match adds weight to the same memory's saved-text match instead of replacing it.
+    text_hits = {}
+    for key in scores:
+        if key[0] in ("p", "c"):
+            memory = str(candidates[key]["memory_id"])
+            if memory not in text_hits or scores[key] > scores[text_hits[memory]]:
+                text_hits[memory] = key
+    for key in [key for key in scores if key[0] == "m" and key[1] in text_hits]:
+        target = text_hits[key[1]]
+        scores[target] += scores.pop(key)
+        candidates[target]["why"] = candidates[target]["why"] + [why for why in candidates[key]["why"] if why not in candidates[target]["why"]]
     ordered = sorted(scores, key=lambda key: (-scores[key], key[1]))[:limit]
     top = scores[ordered[0]] if ordered else 1.0
     clues = interpret(objective)
@@ -217,7 +229,8 @@ def collect_items(db, account_id, objective: str, project_id, project_name, rest
     for row in evidence:
         item = Item("evidence", str(row["memory_id"]), row["title"], _clip(row["text"] or row["title"]),
                     "; ".join(row["why"]) or "retrieved for the objective", "evidence", row["score"],
-                    str(row["passage_id"]) if row.get("passage_id") else None, row.get("page_number"), currency=row["currency"])
+                    str(row["passage_id"]) if row.get("passage_id") else None, row.get("page_number"), currency=row["currency"],
+                    captured_at=row.get("captured_at"))
         items.append(item)
 
     # Decisions: in the project, or (without a project) those the objective retrieved.
@@ -341,7 +354,20 @@ def collect_items(db, account_id, objective: str, project_id, project_name, rest
 
 
 def dedupe(items: list[Item]) -> None:
-    """Drop repeated memory/passage pairs and near-identical text (case and punctuation ignored)."""
+    """Drop repeated memory/passage pairs and near-identical text (case and punctuation ignored).
+    Among near-identical saved sources, the earliest-saved one is kept (later ones are the copies)
+    and it takes the highest priority of the group."""
+    groups: dict[str, list[Item]] = {}
+    for item in items:
+        if item.included and item.section == "evidence":
+            groups.setdefault(_normalised_hash(item.text), []).append(item)
+    for group in groups.values():
+        if len(group) > 1:
+            original = min(group, key=lambda value: (str(value.captured_at), value.memory_id))
+            original.score = max(value.score for value in group)
+            for copy in group:
+                if copy is not original and copy.memory_id != original.memory_id:
+                    copy.exclude("duplicate")
     seen_keys, seen_text = set(), set()
     for item in sorted(items, key=lambda value: (-value.priority, value.memory_id, value.passage_id or "")):
         if not item.included:

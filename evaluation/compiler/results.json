@@ -4,7 +4,7 @@
     250,
     800
   ],
-  "recorded_at": "2026-12-02T14:44:51+00:00",
+  "recorded_at": "2026-12-02T19:24:05+00:00",
   "hardware": {
     "machine": "AMD64",
     "processor": "AMD64 Family 23 Model 104 Stepping 1, AuthenticAMD",
@@ -17,28 +17,28 @@
   "summary": {
     "250": {
       "compiler_keyword": {
-        "relevant_coverage": 0.476,
+        "relevant_coverage": 0.31,
         "required_decision_correction_coverage": 1.0,
-        "irrelevant_items_included": 0.333,
-        "irrelevant_share_of_items": 0.056,
+        "irrelevant_items_included": 0,
+        "irrelevant_share_of_items": 0.0,
         "stale_items_included_unlabelled": 0,
         "unconfirmed_items_included": 0,
         "citation_validity": 1.0,
-        "items": 7.667,
-        "estimated_tokens": 218.667,
-        "median_latency_ms": 86.167
+        "items": 7,
+        "estimated_tokens": 207,
+        "median_latency_ms": 102.967
       },
       "compiler_hybrid": {
-        "relevant_coverage": 0.476,
+        "relevant_coverage": 0.31,
         "required_decision_correction_coverage": 1.0,
-        "irrelevant_items_included": 0.333,
-        "irrelevant_share_of_items": 0.056,
+        "irrelevant_items_included": 0,
+        "irrelevant_share_of_items": 0.0,
         "stale_items_included_unlabelled": 0,
         "unconfirmed_items_included": 0,
         "citation_validity": 1.0,
-        "items": 7.667,
-        "estimated_tokens": 220.667,
-        "median_latency_ms": 104.033
+        "items": 7,
+        "estimated_tokens": 210,
+        "median_latency_ms": 126.733
       },
       "keyword_topk": {
         "relevant_coverage": 0.905,
@@ -50,7 +50,7 @@
         "citation_validity": 1.0,
         "items": 5.667,
         "estimated_tokens": 229,
-        "median_latency_ms": 134.267
+        "median_latency_ms": 150.4
       },
       "hybrid_topk": {
         "relevant_coverage": 0.643,
@@ -62,7 +62,7 @@
         "citation_validity": 1.0,
         "items": 5,
         "estimated_tokens": 235.333,
-        "median_latency_ms": 356.767
+        "median_latency_ms": 480.4
       },
       "recency_topk": {
         "relevant_coverage": 0.476,
@@ -74,7 +74,7 @@
         "citation_validity": 1.0,
         "items": 8,
         "estimated_tokens": 246,
-        "median_latency_ms": 84.033
+        "median_latency_ms": 100.133
       },
       "naive_concatenation": {
         "relevant_coverage": 0.357,
@@ -86,7 +86,7 @@
         "citation_validity": 1.0,
         "items": 6,
         "estimated_tokens": 248,
-        "median_latency_ms": 84.467
+        "median_latency_ms": 100.0
       }
     },
     "800": {
@@ -98,9 +98,9 @@
         "stale_items_included_unlabelled": 0,
         "unconfirmed_items_included": 0,
         "citation_validity": 1.0,
-        "items": 15.667,
-        "estimated_tokens": 486,
-        "median_latency_ms": 87.3
+        "items": 12.667,
+        "estimated_tokens": 434.333,
+        "median_latency_ms": 104.633
       },
       "compiler_hybrid": {
         "relevant_coverage": 1.0,
@@ -110,9 +110,9 @@
         "stale_items_included_unlabelled": 0,
         "unconfirmed_items_included": 0,
         "citation_validity": 1.0,
-        "items": 20,
-        "estimated_tokens": 601,
-        "median_latency_ms": 104.333
+        "items": 15,
+        "estimated_tokens": 514,
+        "median_latency_ms": 124.033
       },
       "keyword_topk": {
         "relevant_coverage": 1.0,
@@ -124,7 +124,7 @@
         "citation_validity": 1.0,
         "items": 9.667,
         "estimated_tokens": 378.667,
-        "median_latency_ms": 128.2
+        "median_latency_ms": 153.367
       },
       "hybrid_topk": {
         "relevant_coverage": 1.0,
@@ -136,7 +136,7 @@
         "citation_validity": 1.0,
         "items": 14,
         "estimated_tokens": 510,
-        "median_latency_ms": 363.933
+        "median_latency_ms": 473.4
       },
       "recency_topk": {
         "relevant_coverage": 1.0,
@@ -148,7 +148,7 @@
         "citation_validity": 1.0,
         "items": 14,
         "estimated_tokens": 510,
-        "median_latency_ms": 88.133
+        "median_latency_ms": 99.2
       },
       "naive_concatenation": {
         "relevant_coverage": 1.0,
@@ -160,7 +160,7 @@
         "citation_validity": 1.0,
         "items": 14,
         "estimated_tokens": 510,
-        "median_latency_ms": 86.433
+        "median_latency_ms": 104.5
       }
     }
   },
@@ -178,7 +178,7 @@
       "citation_validity": 1.0,
       "items": 7,
       "estimated_tokens": 210,
-      "median_latency_ms": 89.4
+      "median_latency_ms": 100.8
     },
     {
       "task": "T1",
@@ -193,7 +193,7 @@
       "citation_validity": 1.0,
       "items": 7,
       "estimated_tokens": 210,
-      "median_latency_ms": 107.4
+      "median_latency_ms": 122.3
     },
     {
       "task": "T1",
@@ -208,7 +208,7 @@
       "citation_validity": 1.0,
       "items": 6,
       "estimated_tokens": 229,
-      "median_latency_ms": 154.4
+      "median_latency_ms": 161.5
     },
     {
       "task": "T1",
@@ -223,7 +223,7 @@
       "citation_validity": 1.0,
       "items": 5,
       "estimated_tokens": 236,
-      "median_latency_ms": 357.5
+      "median_latency_ms": 480.1
     },
     {
       "task": "T1",
@@ -238,7 +238,7 @@
       "citation_validity": 1.0,
       "items": 8,
       "estimated_tokens": 246,
-      "median_latency_ms": 84.1
+      "median_latency_ms": 98.5
     },
     {
       "task": "T1",
@@ -253,37 +253,37 @@
       "citation_validity": 1.0,
       "items": 6,
       "estimated_tokens": 248,
-      "median_latency_ms": 85.9
+      "median_latency_ms": 98.7
     },
     {
       "task": "T2",
       "budget": 250,
       "method": "compiler_keyword",
-      "relevant_coverage": 0.5,
+      "relevant_coverage": 0.0,
       "required_decision_correction_coverage": 1.0,
       "irrelevant_items_included": 0,
       "irrelevant_share_of_items": 0.0,
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 8,
-      "estimated_tokens": 220,
-      "median_latency_ms": 83.6
+      "items": 7,
+      "estimated_tokens": 201,
+      "median_latency_ms": 102.7
     },
     {
       "task": "T2",
       "budget": 250,
       "method": "compiler_hybrid",
-      "relevant_coverage": 0.5,
+      "relevant_coverage": 0.0,
       "required_decision_correction_coverage": 1.0,
       "irrelevant_items_included": 0,
       "irrelevant_share_of_items": 0.0,
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 8,
-      "estimated_tokens": 226,
-      "median_latency_ms": 101.4
+      "items": 7,
+      "estimated_tokens": 210,
+      "median_latency_ms": 131.5
     },
     {
       "task": "T2",
@@ -298,7 +298,7 @@
       "citation_validity": 1.0,
       "items": 5,
       "estimated_tokens": 212,
-      "median_latency_ms": 111.3
+      "median_latency_ms": 128.9
     },
     {
       "task": "T2",
@@ -313,7 +313,7 @@
       "citation_validity": 1.0,
       "items": 5,
       "estimated_tokens": 234,
-      "median_latency_ms": 360.3
+      "median_latency_ms": 484.6
     },
     {
       "task": "T2",
@@ -328,7 +328,7 @@
       "citation_validity": 1.0,
       "items": 8,
       "estimated_tokens": 246,
-      "median_latency_ms": 84.8
+      "median_latency_ms": 99.7
     },
     {
       "task": "T2",
@@ -343,7 +343,7 @@
       "citation_validity": 1.0,
       "items": 6,
       "estimated_tokens": 248,
-      "median_latency_ms": 84.8
+      "median_latency_ms": 98.1
     },
     {
       "task": "T3",
@@ -351,14 +351,14 @@
       "method": "compiler_keyword",
       "relevant_coverage": 0.5,
       "required_decision_correction_coverage": 1.0,
-      "irrelevant_items_included": 1,
-      "irrelevant_share_of_items": 0.167,
+      "irrelevant_items_included": 0,
+      "irrelevant_share_of_items": 0.0,
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 8,
-      "estimated_tokens": 226,
-      "median_latency_ms": 85.5
+      "items": 7,
+      "estimated_tokens": 210,
+      "median_latency_ms": 105.4
     },
     {
       "task": "T3",
@@ -366,14 +366,14 @@
       "method": "compiler_hybrid",
       "relevant_coverage": 0.5,
       "required_decision_correction_coverage": 1.0,
-      "irrelevant_items_included": 1,
-      "irrelevant_share_of_items": 0.167,
+      "irrelevant_items_included": 0,
+      "irrelevant_share_of_items": 0.0,
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 8,
-      "estimated_tokens": 226,
-      "median_latency_ms": 103.3
+      "items": 7,
+      "estimated_tokens": 210,
+      "median_latency_ms": 126.4
     },
     {
       "task": "T3",
@@ -388,7 +388,7 @@
       "citation_validity": 1.0,
       "items": 6,
       "estimated_tokens": 246,
-      "median_latency_ms": 137.1
+      "median_latency_ms": 160.8
     },
     {
       "task": "T3",
@@ -403,7 +403,7 @@
       "citation_validity": 1.0,
       "items": 5,
       "estimated_tokens": 236,
-      "median_latency_ms": 352.5
+      "median_latency_ms": 476.5
     },
     {
       "task": "T3",
@@ -418,7 +418,7 @@
       "citation_validity": 1.0,
       "items": 8,
       "estimated_tokens": 246,
-      "median_latency_ms": 83.2
+      "median_latency_ms": 102.2
     },
     {
       "task": "T3",
@@ -433,7 +433,7 @@
       "citation_validity": 1.0,
       "items": 6,
       "estimated_tokens": 248,
-      "median_latency_ms": 82.7
+      "median_latency_ms": 103.2
     },
     {
       "task": "T1",
@@ -446,9 +446,9 @@
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 18,
-      "estimated_tokens": 554,
-      "median_latency_ms": 92.6
+      "items": 14,
+      "estimated_tokens": 486,
+      "median_latency_ms": 107.4
     },
     {
       "task": "T1",
@@ -461,9 +461,9 @@
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 20,
-      "estimated_tokens": 601,
-      "median_latency_ms": 103.9
+      "items": 15,
+      "estimated_tokens": 514,
+      "median_latency_ms": 122.4
     },
     {
       "task": "T1",
@@ -478,7 +478,7 @@
       "citation_validity": 1.0,
       "items": 12,
       "estimated_tokens": 462,
-      "median_latency_ms": 136.5
+      "median_latency_ms": 162.1
     },
     {
       "task": "T1",
@@ -493,7 +493,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 360.9
+      "median_latency_ms": 471.0
     },
     {
       "task": "T1",
@@ -508,7 +508,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 84.9
+      "median_latency_ms": 99.4
     },
     {
       "task": "T1",
@@ -523,7 +523,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 86.3
+      "median_latency_ms": 111.5
     },
     {
       "task": "T2",
@@ -536,9 +536,9 @@
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 12,
-      "estimated_tokens": 366,
-      "median_latency_ms": 84.0
+      "items": 10,
+      "estimated_tokens": 331,
+      "median_latency_ms": 103.7
     },
     {
       "task": "T2",
@@ -551,9 +551,9 @@
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 20,
-      "estimated_tokens": 601,
-      "median_latency_ms": 101.1
+      "items": 15,
+      "estimated_tokens": 514,
+      "median_latency_ms": 122.5
     },
     {
       "task": "T2",
@@ -568,7 +568,7 @@
       "citation_validity": 1.0,
       "items": 5,
       "estimated_tokens": 212,
-      "median_latency_ms": 112.2
+      "median_latency_ms": 134.7
     },
     {
       "task": "T2",
@@ -583,7 +583,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 376.4
+      "median_latency_ms": 472.8
     },
     {
       "task": "T2",
@@ -598,7 +598,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 95.2
+      "median_latency_ms": 99.4
     },
     {
       "task": "T2",
@@ -613,7 +613,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 88.1
+      "median_latency_ms": 102.0
     },
     {
       "task": "T3",
@@ -626,9 +626,9 @@
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 17,
-      "estimated_tokens": 538,
-      "median_latency_ms": 85.3
+      "items": 14,
+      "estimated_tokens": 486,
+      "median_latency_ms": 102.8
     },
     {
       "task": "T3",
@@ -641,9 +641,9 @@
       "stale_items_included_unlabelled": 0,
       "unconfirmed_items_included": 0,
       "citation_validity": 1.0,
-      "items": 20,
-      "estimated_tokens": 601,
-      "median_latency_ms": 108.0
+      "items": 15,
+      "estimated_tokens": 514,
+      "median_latency_ms": 127.2
     },
     {
       "task": "T3",
@@ -658,7 +658,7 @@
       "citation_validity": 1.0,
       "items": 12,
       "estimated_tokens": 462,
-      "median_latency_ms": 135.9
+      "median_latency_ms": 163.3
     },
     {
       "task": "T3",
@@ -673,7 +673,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 354.5
+      "median_latency_ms": 476.4
     },
     {
       "task": "T3",
@@ -688,7 +688,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 84.3
+      "median_latency_ms": 98.8
     },
     {
       "task": "T3",
@@ -703,7 +703,7 @@
       "citation_validity": 1.0,
       "items": 14,
       "estimated_tokens": 510,
-      "median_latency_ms": 84.9
+      "median_latency_ms": 100.0
     }
   ]
 }
