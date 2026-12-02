@@ -173,6 +173,15 @@ def token_info(context: TokenContext = Depends(token_session(None))) -> dict:
                      "project_ids": context.project_ids}, "error": None}
 
 
+@router.post("/token/revoke")
+def token_revoke_self(context: TokenContext = Depends(token_session(None))) -> dict:
+    """Let a client (for example the desktop app on unpair) revoke its own token."""
+    with connection() as db:
+        db.execute("UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE id = %s AND account_id = %s",
+                   (context.token_id, context.account_id))
+    return {"data": {"revoked": True}, "error": None}
+
+
 @router.get("/token/memories")
 def token_memories(context: TokenContext = Depends(token_session("read")),
                    project_id: uuid.UUID | None = None,

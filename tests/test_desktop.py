@@ -94,6 +94,9 @@ class DesktopTest(unittest.TestCase):
         writer = self.ok(self.call(user, "/v1/tokens", "POST", {"name": "Writer", "client_kind": "api", "scopes": ["capture"]}, csrf), 201)
         self.assertEqual(self.call(user, "/v1/token/captures/text", "POST", {"text": "x"}, bearer=reader["token"])[0], 403)
         self.assertEqual(self.call(user, "/v1/token/search?q=tray", bearer=writer["token"])[0], 403)
+        # Unpairing revokes the desktop token itself.
+        self.ok(self.call(user, "/v1/token/revoke", "POST", None, bearer=bearer))
+        self.assertEqual(self.call(user, "/v1/token/session", bearer=bearer)[0], 401)
 
     def test_project_restriction_and_account_isolation(self):
         user, csrf = self.register()
