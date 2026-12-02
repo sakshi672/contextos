@@ -32,7 +32,7 @@ Motion uses 140–220 ms transitions for hover, selection, dialog entrance, and 
 
 ## Graphite theme study
 
-The prototype includes a near-black alternative for comparison. It uses `#11151C` canvas, `#1B212B` panels, `#EDF1F6` primary text, and a cool `#A6B7E7` accent. Surfaces are separated with visible borders and restrained elevation. Graphite is retained as a design study; a dark-mode setting is not part of the approved Phase 0 implementation baseline. It can be considered later without changing the light default.
+The prototype includes a near-black alternative for comparison. It uses `#11151C` canvas, `#1B212B` panels, `#EDF1F6` primary text, and a cool `#A6B7E7` accent. Surfaces are separated with visible borders and restrained elevation. **Dark mode is now supported** (December 2026). Light remains the default. Settings → Appearance offers Light, Dark, and Match system (`prefers-color-scheme`); the choice is stored in the browser. The original literal colors are now CSS custom properties in `src/theme-tokens.css`: light values are unchanged, and dark values derive from this graphite palette (cool neutral surfaces, lifted text) with every text color checked to at least 4.5:1 against the dark panel and canvas. New views use the semantic tokens in `src/views.css` (`--surface`, `--ink`, `--ink-2`, `--accent`, status colors) defined for both themes. The extension popup is still light only.
 
 ## Interaction patterns
 

@@ -1,0 +1,70 @@
+{
+  "corpus": "seed_cases.json",
+  "engine": "Hybrid search code path with a hashed bag-of-words fake embedding",
+  "recorded_at": "2026-12-02T14:04:34+00:00",
+  "sample_size": 6,
+  "top_1": 5,
+  "cases": [
+    {
+      "query": "background jobs",
+      "clue_type": "exact",
+      "expected_id": "m01",
+      "rank": 1,
+      "time_to_find_ms": 395.46,
+      "query_ms": 395.46,
+      "result_count": 6,
+      "ai_status": "ready"
+    },
+    {
+      "query": "visual memory chart",
+      "clue_type": "partial",
+      "expected_id": "m02",
+      "rank": 1,
+      "time_to_find_ms": 317.48,
+      "query_ms": 317.48,
+      "result_count": 6,
+      "ai_status": "ready"
+    },
+    {
+      "query": "article about retries from last month",
+      "clue_type": "meaning_and_date",
+      "expected_id": "m01",
+      "rank": 2,
+      "time_to_find_ms": 341.49,
+      "query_ms": 341.49,
+      "result_count": 6,
+      "ai_status": "ready"
+    },
+    {
+      "query": "the blue pricing picture",
+      "clue_type": "visual_note",
+      "expected_id": "m05",
+      "rank": 1,
+      "time_to_find_ms": 335.94,
+      "query_ms": 335.94,
+      "result_count": 6,
+      "ai_status": "ready"
+    },
+    {
+      "query": "permissions for saving the current tab",
+      "clue_type": "meaning",
+      "expected_id": "m06",
+      "rank": 1,
+      "time_to_find_ms": 310.12,
+      "query_ms": 310.12,
+      "result_count": 6,
+      "ai_status": "ready"
+    },
+    {
+      "query": "ranking snippets filters",
+      "clue_type": "note",
+      "expected_id": "m04",
+      "rank": 1,
+      "time_to_find_ms": 315.25,
+      "query_ms": 315.25,
+      "result_count": 6,
+      "ai_status": "ready"
+    }
+  ],
+  "note": "NOT A QUALITY MEASUREMENT. The fake embedding matches shared words only, so these ranks say nothing about semantic retrieval. This run only shows that the hybrid path (memory and passage vectors, fusion, labels) executes on the corpus."
+}

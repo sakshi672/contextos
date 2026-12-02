@@ -1,0 +1,39 @@
+{
+  "purpose": "SYNTHETIC corpus for the Context Compiler evaluation. Every memory, project, and task is invented. Results on it say nothing about real libraries.",
+  "projects": {"atlas": "Atlas mobile app (synthetic)", "bakery": "Bakery website (synthetic)"},
+  "memories": [
+    {"key": "sync_design", "type": "snippet", "project": "atlas", "title": "Offline sync design", "body": "Offline sync design: the mobile app stores edits in a local SQLite queue and replays them when the connection returns. Conflicts resolve last-writer-wins per field."},
+    {"key": "sync_bug", "type": "snippet", "project": "atlas", "title": "Sync bug report", "body": "Replaying the offline sync queue twice created duplicate tasks. Replay must be idempotent using a client-generated id."},
+    {"key": "api_limits", "type": "note", "project": "atlas", "title": "Sync API rate limits", "note": "The sync endpoint accepts 100 requests per minute per device; batch offline edits."},
+    {"key": "lww_doubt", "type": "snippet", "project": "atlas", "title": "Field test of offline sync", "body": "Field test: last-writer-wins sync lost a checklist edit made offline; consider per-document merges."},
+    {"key": "realm_notes", "type": "snippet", "project": "atlas", "title": "Realm offline storage notes", "body": "Realm offline storage: schema versions must be bumped on every model change.", "currency": "outdated"},
+    {"key": "icons", "type": "snippet", "project": "atlas", "title": "App icon brief", "body": "App icon brief for the release: a teal compass on a white tile, shown in the app store listing."},
+    {"key": "standup", "type": "note", "project": "atlas", "title": "Standup notes", "note": "Design review moved to Thursday; nobody blocked."},
+    {"key": "marketing", "type": "snippet", "project": "atlas", "title": "Launch announcement ideas", "body": "Release announcement ideas for the app store launch: lead with offline-first reliability and the new checklist view."},
+    {"key": "bakery_sync", "type": "snippet", "project": "bakery", "title": "Bakery menu sync", "body": "Bakery website: sync the menu from the spreadsheet every night; offline edits are not supported."},
+    {"key": "old_realm", "type": "decision", "project": "atlas", "statement": "Use Realm for offline storage in the mobile app"},
+    {"key": "sqlite", "type": "decision", "project": "atlas", "statement": "Use SQLite for the offline sync queue in the mobile app", "reasoning": "Mature, transactional, and already bundled on both platforms.", "rejected_alternatives": ["A key-value store without transactions"], "constraints": ["The queue must survive app restarts"], "supersedes": "old_realm"},
+    {"key": "proposal", "type": "decision", "project": "atlas", "statement": "Switch offline sync to GraphQL subscriptions", "origin": "reviewed_ai"},
+    {"key": "c_idempotent", "type": "correction", "project": "atlas", "scope": "project", "corrected": "Offline sync replay must be idempotent; never assume a request ran only once.", "original": "Replays happen once"},
+    {"key": "c_utc", "type": "correction", "scope": "global", "corrected": "All timestamps are stored in UTC."},
+    {"key": "c_bakery", "type": "correction", "project": "bakery", "scope": "project", "corrected": "Bakery prices include VAT."},
+    {"key": "p_kotlin", "type": "preference", "project": "atlas", "category": "Languages", "statement": "Prefer Kotlin for Android code."},
+    {"key": "q_merge", "type": "question", "project": "atlas", "title": "Should offline sync conflict resolution move to per-document merges?"}
+  ],
+  "relationships": [
+    {"from": "lww_doubt", "to": "sync_design", "type": "contradicts", "explanation": "Field test contradicts last-writer-wins"}
+  ],
+  "tasks": [
+    {"id": "T1", "project": "atlas", "objective": "Prepare context for implementing offline sync in the mobile app",
+     "relevant": ["sync_design", "sync_bug", "api_limits", "lww_doubt", "sqlite", "c_idempotent", "q_merge"],
+     "required": ["sqlite", "c_idempotent", "c_utc"],
+     "stale": ["old_realm", "realm_notes"], "unconfirmed": ["proposal"],
+     "irrelevant": ["icons", "standup", "marketing", "bakery_sync", "c_bakery"]},
+    {"id": "T2", "project": "atlas", "objective": "Write the app store release announcement",
+     "relevant": ["marketing", "icons"], "required": ["c_utc"], "stale": ["old_realm", "realm_notes"], "unconfirmed": ["proposal"],
+     "irrelevant": ["sync_bug", "api_limits", "standup", "bakery_sync", "c_bakery"]},
+    {"id": "T3", "project": "atlas", "objective": "Explain how the mobile app stores data offline",
+     "relevant": ["sync_design", "sqlite"], "required": ["sqlite"], "stale": ["old_realm", "realm_notes"], "unconfirmed": ["proposal"],
+     "irrelevant": ["icons", "standup", "marketing", "bakery_sync", "c_bakery"]}
+  ]
+}

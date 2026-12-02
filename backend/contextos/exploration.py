@@ -2,7 +2,7 @@
 
 import hashlib
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -13,9 +13,18 @@ from .database import connection
 from .memories import FIELDS
 
 router = APIRouter(prefix="/v1", tags=["exploration"])
-RelationType = Literal["related", "supports", "contradicts", "inspired_by", "references"]
+RelationType = Literal["related", "supports", "contradicts", "inspired_by", "references",
+                      "supersedes", "corrects", "depends_on", "resolves", "derived_from", "belongs_to",
+                      "mentioned_in", "resulted_in", "associated_with"]
+RELATION_TYPES = frozenset(RelationType.__args__)
+# 'supersedes' changes the older memory's temporal status, so it is only created by
+# POST /v1/memories/{id}/supersede rather than as a free-standing link.
+MANUAL_RELATION_TYPES = RELATION_TYPES - {"supersedes"}
+# Types an AI model may propose: each needs quoted evidence from both memories and user review.
+AI_RELATION_TYPES = ("supports", "contradicts", "inspired_by", "references", "depends_on",
+                     "derived_from", "resolves", "resulted_in", "associated_with")
 MemoryKind = Literal["all", "note", "link", "document", "web_page", "snippet", "image", "pdf"]
-RELATION_FIELDS = "r.id, r.from_memory_id, r.to_memory_id, r.relation_type, r.explanation, r.provenance, r.created_at, r.updated_at, a.title AS from_title, b.title AS to_title, a.kind AS from_kind, b.kind AS to_kind"
+RELATION_FIELDS = "r.id, r.from_memory_id, r.to_memory_id, r.relation_type, r.explanation, r.provenance, r.created_at, r.updated_at, r.valid_from, r.valid_to, a.currency AS from_currency, b.currency AS to_currency, a.title AS from_title, b.title AS to_title, a.kind AS from_kind, b.kind AS to_kind"
 RELATION_JOINS = " FROM memory_relationships r JOIN memories a ON a.id = r.from_memory_id AND a.account_id = r.account_id JOIN memories b ON b.id = r.to_memory_id AND b.account_id = r.account_id "
 ANNOTATION_FIELDS = "id, memory_id, content_id, location_kind, source_sha256, start_offset, end_offset, quote, page_number, note, created_at, updated_at"
 
@@ -25,11 +34,25 @@ class RelationshipCreate(BaseModel):
     to_memory_id: uuid.UUID
     relation_type: RelationType
     explanation: str = Field(min_length=1, max_length=2000)
+    valid_from: datetime | None = None
+    valid_to: datetime | None = None
 
 
 class RelationshipPatch(BaseModel):
     relation_type: RelationType | None = None
     explanation: str | None = Field(default=None, min_length=1, max_length=2000)
+    valid_from: datetime | None = None
+    valid_to: datetime | None = None
+
+
+def manual_relation(relation_type: str | None) -> None:
+    if relation_type == "supersedes":
+        raise HTTPException(422, detail="Use the supersede action to replace a memory")
+
+
+def relation_validity(valid_from, valid_to) -> None:
+    if valid_from is not None and valid_to is not None and valid_to < valid_from:
+        raise HTTPException(422, detail="valid_to must not be before valid_from")
 
 
 class AnnotationCreate(BaseModel):
@@ -64,6 +87,8 @@ def relationship_row(db, account_id, relation_id):
 def create_relationship(payload: RelationshipCreate, session: dict = Depends(write_session)) -> dict:
     if payload.from_memory_id == payload.to_memory_id:
         raise HTTPException(422, detail="A memory cannot connect to itself")
+    manual_relation(payload.relation_type)
+    relation_validity(payload.valid_from, payload.valid_to)
     explanation = payload.explanation.strip()
     if not explanation:
         raise HTTPException(422, detail="Explain this connection")
@@ -75,10 +100,10 @@ def create_relationship(payload: RelationshipCreate, session: dict = Depends(wri
             raise HTTPException(404, detail="Memory not found")
         relation_id = uuid.uuid4()
         db.execute("""INSERT INTO memory_relationships
-            (id, account_id, from_memory_id, to_memory_id, relation_type, explanation)
-            VALUES (%s, %s, %s, %s, %s, %s)""",
+            (id, account_id, from_memory_id, to_memory_id, relation_type, explanation, valid_from, valid_to)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
             (relation_id, account_id, payload.from_memory_id, payload.to_memory_id,
-             payload.relation_type, explanation))
+             payload.relation_type, explanation, payload.valid_from, payload.valid_to))
         row = relationship_row(db, account_id, relation_id)
     return {"data": row, "error": None}
 
@@ -112,13 +137,21 @@ def update_relationship(relation_id: uuid.UUID, payload: RelationshipPatch,
     explanation = payload.explanation.strip() if payload.explanation is not None else None
     if payload.explanation is not None and not explanation:
         raise HTTPException(422, detail="Explain this connection")
+    manual_relation(payload.relation_type)
     with connection() as db:
-        updated = db.execute("""UPDATE memory_relationships SET relation_type = COALESCE(%s, relation_type),
-            explanation = COALESCE(%s, explanation), updated_at = now()
-            WHERE id = %s AND account_id = %s RETURNING id""",
-            (payload.relation_type, explanation, relation_id, session["account_id"])).fetchone()
-        if updated is None:
+        existing = db.execute("""SELECT relation_type, valid_from, valid_to FROM memory_relationships
+            WHERE id = %s AND account_id = %s FOR UPDATE""", (relation_id, session["account_id"])).fetchone()
+        if existing is None:
             raise HTTPException(404, detail="Relationship not found")
+        if existing["relation_type"] == "supersedes" and payload.relation_type not in (None, "supersedes"):
+            raise HTTPException(422, detail="A supersession link keeps its type")
+        valid_from = payload.valid_from if "valid_from" in payload.model_fields_set else existing["valid_from"]
+        valid_to = payload.valid_to if "valid_to" in payload.model_fields_set else existing["valid_to"]
+        relation_validity(valid_from, valid_to)
+        db.execute("""UPDATE memory_relationships SET relation_type = COALESCE(%s, relation_type),
+            explanation = COALESCE(%s, explanation), valid_from = %s, valid_to = %s, updated_at = now()
+            WHERE id = %s AND account_id = %s""",
+            (payload.relation_type, explanation, valid_from, valid_to, relation_id, session["account_id"]))
         row = relationship_row(db, session["account_id"], relation_id)
     return {"data": row, "error": None}
 

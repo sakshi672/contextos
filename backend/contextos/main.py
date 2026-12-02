@@ -21,6 +21,14 @@ from .ai_search import router as ai_search_router
 from .ai_assistant import router as ai_assistant_router
 from .ai_suggestions import router as ai_suggestions_router
 from .ai_analysis import router as ai_analysis_router
+from .typed_memories import router as typed_memories_router
+from .api_tokens import router as api_tokens_router
+from .packets import router as packets_router
+from .desktop import router as desktop_router
+from .sessions import router as sessions_router
+from .account import router as account_router
+from .privacy import router as privacy_router
+from .token_read import router as token_read_router
 
 app = FastAPI(title="Context OS API", version="0.1.0", docs_url=None, redoc_url=None)
 app.include_router(auth_router)
@@ -40,6 +48,14 @@ app.include_router(ai_search_router)
 app.include_router(ai_assistant_router)
 app.include_router(ai_suggestions_router)
 app.include_router(ai_analysis_router)
+app.include_router(typed_memories_router)
+app.include_router(api_tokens_router)
+app.include_router(packets_router)
+app.include_router(desktop_router)
+app.include_router(sessions_router)
+app.include_router(account_router)
+app.include_router(privacy_router)
+app.include_router(token_read_router)
 
 
 @app.middleware("http")

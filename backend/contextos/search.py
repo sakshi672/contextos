@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query
 
 from .auth import current_session
 from .database import connection
-from .memories import FIELDS
+from .memories import FIELDS, Currency, MemoryType
 
 router = APIRouter(prefix="/v1/search", tags=["search"])
 
@@ -40,7 +40,9 @@ _FILTERS = """m.account_id = %s AND (%s = 'all' OR m.kind = %s)
     AND (%s::uuid IS NULL OR EXISTS (
         SELECT 1 FROM collection_memories cm WHERE cm.memory_id = m.id
         AND cm.account_id = m.account_id AND cm.collection_id = %s::uuid
-    ))"""
+    ))
+    AND (%s = 'all' OR m.memory_type = %s)
+    AND (%s = 'all' OR m.currency = %s)"""
 
 
 @router.get("")
@@ -54,13 +56,15 @@ def search_memories(
     project_id: uuid.UUID | None = None,
     tag_id: uuid.UUID | None = None,
     collection_id: uuid.UUID | None = None,
+    memory_type: Literal["all"] | MemoryType = "all",
+    currency: Literal["all"] | Currency = "all",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> dict:
     account_id = session["account_id"]
     filter_params = (account_id, kind, kind, domain, domain, date_from, date_from,
                      date_to, date_to, project_id, project_id, tag_id, tag_id,
-                     collection_id, collection_id)
+                     collection_id, collection_id, memory_type, memory_type, currency, currency)
     if not q.strip():
         with connection() as db:
             total = db.execute(f"SELECT count(*) AS total FROM memories m WHERE {_FILTERS}",

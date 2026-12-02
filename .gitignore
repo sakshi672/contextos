@@ -8,3 +8,6 @@ __pycache__/
 .env
 *.tsbuildinfo
 .preview/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

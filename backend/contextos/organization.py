@@ -103,6 +103,15 @@ def delete_entity(entity: Entity, entity_id: uuid.UUID, session: dict = Depends(
                            (entity_id, session["account_id"])).fetchone()
         if owned is None:
             raise HTTPException(404, detail="Organization item not found")
+        if entity == "projects":
+            # Corrections and preferences scoped to this project would otherwise point at nothing.
+            scoped = db.execute("""SELECT
+                (SELECT count(*) FROM memory_corrections WHERE account_id = %s AND scope = 'project' AND scope_ref = %s) +
+                (SELECT count(*) FROM memory_preferences WHERE account_id = %s AND scope = 'project' AND scope_ref = %s)
+                AS total""", (session["account_id"], str(entity_id), session["account_id"], str(entity_id))).fetchone()["total"]
+            if scoped:
+                raise HTTPException(409, detail=f"{scoped} correction(s) or preference(s) apply only to this project. "
+                                                "Change their scope or delete them before deleting the project.")
         db.execute(f"DELETE FROM {join_table} WHERE account_id = %s AND {foreign_key} = %s",
                    (session["account_id"], entity_id))
         db.execute(f"DELETE FROM {table} WHERE id = %s AND account_id = %s",

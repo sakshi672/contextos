@@ -7,9 +7,10 @@ from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from .ai_provider import EMBEDDING_MODEL
+from .ai_provider import embedding_model
 from .auth import current_session, write_session
 from .database import connection
+from .exploration import AI_RELATION_TYPES
 
 router = APIRouter(prefix="/v1/ai", tags=["ai"])
 THEME_MODEL = "local:recurring-terms-v1"
@@ -42,7 +43,7 @@ def _candidate(db, account_id, memory_id, related_id, project_id, kind, similari
     evidence = f"Similar saved text ({similarity:.0%} similarity): {memory['title']} / {related['title']}. Review both sources before accepting."
     db.execute("""INSERT INTO ai_suggestions(id, account_id, kind, memory_id, related_memory_id,
         project_id, evidence, model) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-        (uuid.uuid4(), account_id, kind, memory_id, related_id, project_id, evidence[:1000], EMBEDDING_MODEL))
+        (uuid.uuid4(), account_id, kind, memory_id, related_id, project_id, evidence[:1000], embedding_model()))
 
 
 def _theme_candidates(db, account_id, project_id):
@@ -105,7 +106,7 @@ def refresh_suggestions(session: dict = Depends(write_session), memory_id: uuid.
                   AND b.model = a.model AND b.memory_id <> a.memory_id
                 WHERE a.account_id = %s AND a.memory_id = %s AND a.model = %s
                 ORDER BY b.embedding <=> a.embedding, b.memory_id LIMIT 10""",
-                (account_id, memory_id, EMBEDDING_MODEL)).fetchall()
+                (account_id, memory_id, embedding_model())).fetchall()
             for match in matches:
                 _candidate(db, account_id, memory_id, match["memory_id"], None, "related", float(match["similarity"]))
         else:
@@ -122,7 +123,7 @@ def refresh_suggestions(session: dict = Depends(write_session), memory_id: uuid.
                   AND NOT EXISTS (SELECT 1 FROM memory_projects assigned WHERE assigned.account_id = mp.account_id
                     AND assigned.project_id = mp.project_id AND assigned.memory_id = candidate.memory_id)
                 ORDER BY similarity DESC, candidate.memory_id LIMIT 20""",
-                (EMBEDDING_MODEL, account_id, project_id)).fetchall()
+                (embedding_model(), account_id, project_id)).fetchall()
             for match in matches:
                 _candidate(db, account_id, match["memory_id"], match["example_id"], project_id,
                            "project", float(match["similarity"]))
@@ -176,7 +177,7 @@ def review_suggestion(suggestion_id: uuid.UUID, payload: Review,
                     (uuid.uuid4(), account_id, item["memory_id"], item["related_memory_id"], item["evidence"]))
             elif item["kind"] == "relationship":
                 refs = item["source_refs"]
-                if len(refs) != 2 or item["label"] not in ("supports", "contradicts", "inspired_by", "references"):
+                if len(refs) != 2 or item["label"] not in AI_RELATION_TYPES:
                     raise HTTPException(409, detail="Relationship evidence is unavailable")
                 explanation = (f"AI suggestion approved by user: {item['evidence']} "
                     f"Sources: {refs[0]['quote']} / {refs[1]['quote']}")[:2000]

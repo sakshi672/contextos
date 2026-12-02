@@ -1,156 +1,183 @@
 # Context OS implementation checklist
 
-Track Release 1 of the web product through Intelligent Memory, including the browser extension. Its competitive goal is to recover vaguely remembered information with source provenance and project context; feature inclusion does not itself establish competitive superiority. Release 2 covers larger platform expansions, not routine features that fit the existing architecture. See [ROADMAP.md](ROADMAP.md) for scope and product direction.
+This is the single build checklist for Context OS. It follows the priority order in [the product vision, section 69](docs/PRODUCT_VISION.md): Foundation, Universal desktop layer, Core differentiation, Work continuity, Advanced intelligence, and Platform expansion. The vision describes the whole product; this file records what has been built, how it was verified, and what is next. Build in validated phases rather than attempting the whole vision at once.
 
-Mark a box `[x]` only when the task is implemented and its stated behavior has been verified. Keep unfinished work as `[ ]`. Add a short link or note beside a completed item when the evidence is not obvious from the code. Complete each phase's exit check before treating the phase as done. These are internal build phases; public launch comes after Phase 7.
+Mark a box `[x]` only when the task is implemented and its stated behavior has been verified. Keep unfinished work as `[ ]`. Add a short link or note beside a completed item when the evidence is not obvious from the code. Preserve existing user data: migrations are additive, and `data/context.db`, `data/legacy-snapshot.zip`, and the PostgreSQL volume are never dropped or reinitialized.
 
-## Phase 0 — Decisions, architecture, and visual design
+## 1. Foundation
 
-- [x] Set up the first local stack: React/TypeScript/Vite frontend, Python API, and SQLite FTS5; document how to run it. See [README.md](README.md) and [architecture notes](docs/ARCHITECTURE.md).
+The existing web app, browser extension, and FastAPI/PostgreSQL backend: memory system, capture, retrieval, projects, source preservation, and the AI assistant.
+
+### Architecture, design, and decisions (verified)
+
 - [x] Confirm launch scope and supported browsers: Chrome/Chromium extension plus responsive web app. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
 - [x] Choose and document the frontend, backend, database, job processing, and file storage stack. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
 - [x] Define the hosted account model, user data boundaries, deployment environment, and backup approach. Provider and region are chosen before staging. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
-- [x] Define launch file formats, upload limits, URL capture limits, and extraction failure behavior. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
-- [x] Define the memory schema, source provenance fields, content versions, and derived-data lifecycle. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
-- [x] Define the extension-to-app authentication and capture API contract. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
-- [x] Define the AI provider boundary, user consent flow, default AI state, cost limits, and fallback behavior. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
-- [x] Define export format and deletion semantics for files, indexes, embeddings, and generated content. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
-- [x] Create a small representative corpus and retrieval queries for later search evaluation. See [seed cases](evaluation/seed_cases.json).
-- [x] Design an original Context OS identity: logo/wordmark direction, light-theme palette, type scale, spacing, radii, borders, shadows, icons, and motion rules. See [brand direction](design/BRAND.md).
-- [x] Create high-fidelity light-theme prototypes for Search, Library, Memory detail, and extension save feedback. See [interactive prototype](design/prototype.html).
-- [x] Review populated, empty, loading, error, hover, focus, and small-screen states in those prototypes. See [visual review notes](design/REVIEW.md); true 390 px device QA remains for implementation.
-- [x] Document the approved working design system and interaction patterns for implementation. Light theme selected as the current default; see [brand system](design/BRAND.md) and [review](design/REVIEW.md).
-- [x] **Phase 0 exit:** architecture and light-theme design decisions are recorded; the local API workflow tests and frontend build pass using the documented commands. See [Phase 0 specification](docs/PHASE_0_SPEC.md), [visual system](design/BRAND.md), and [README](README.md).
+- [x] Define launch file formats, upload limits, URL capture limits, and extraction failure behavior; the memory schema, source provenance, content versions, and derived-data lifecycle; the extension capture contract; the AI provider boundary, consent, defaults, and cost limits; and export/deletion semantics. See [Phase 0 specification](docs/PHASE_0_SPEC.md).
+- [x] Create a small representative corpus and retrieval queries for search evaluation. See [seed cases](evaluation/seed_cases.json).
+- [x] Design an original Context OS identity and light-theme design system, with high-fidelity prototypes of Search, Library, Memory detail, and extension save feedback, reviewed across populated, empty, loading, error, hover, focus, and small-screen states. See [brand direction](design/BRAND.md), [interactive prototype](design/prototype.html), and [visual review notes](design/REVIEW.md).
+- [x] Run the first local prototype (React/Vite with a standard-library Python API and SQLite FTS5). That prototype served its purpose, was snapshotted read-only to `data/legacy-snapshot.zip` (see [snapshot test](tests/test_legacy_export.py)), and its code has since been removed; the web app runs on the PostgreSQL backend.
 
-## Phase 1 — Core memory platform
+### Core memory platform (verified)
 
-- [x] Build the first persistent local note/link record flow and Library/detail UI; verify create, reopen, edit, and delete over HTTP.
-- [x] Scaffold React/TypeScript, the typed API client, FastAPI/Pydantic request validation, PostgreSQL migrations, and durable background jobs as chosen in Phase 0. See [backend foundation](backend/README.md), [Docker Compose](compose.yaml), and the live API tests. New source types will add their contracts and handlers in their respective phases.
-- [x] Start the versioned FastAPI service with liveness and database-readiness endpoints. HTTP smoke check: liveness returned 200; readiness returned 503 without PostgreSQL configured. See [API entry point](backend/contextos/main.py).
-- [x] Add a read-only snapshot of the SQLite prototype before the PostgreSQL cutover. Verified record count, checksum, Unicode preservation, source unchanged, and refusal to overwrite in [snapshot test](tests/test_legacy_export.py).
-- [x] Implement the first PostgreSQL account-scoped note/link API slice with cookie sessions and CSRF checks. Live [integration test](tests/test_postgres_api.py) verifies two-account isolation, create/edit/delete, login, logout, and session refresh.
-- [x] Switch the local web app's note/link and account flows to PostgreSQL. The legacy SQLite source contained zero memories; a read-only ZIP snapshot is retained locally. The [frontend build](README.md), live API tests, and Vite-to-FastAPI readiness proxy check pass.
-- [x] Add the first private file workflow for UTF-8 TXT/Markdown: 10 MiB upload limit, original stored under a generated key, durable extraction job, extracted content in PostgreSQL, owner-only download/read, and deletion of the local original. Live [tests](tests/test_postgres_api.py) cover success, invalid encoding, ownership, expired worker leases, and object-deletion retry. Other launch formats remain open.
-- [x] Add a first account-scoped ZIP export for current note/link/document records, extracted text, and original files. The [live test](tests/test_postgres_api.py) verifies source bytes and metadata are present, a second account's records are absent, and version 1 can be imported into another account. Future organization data remains open.
-- [x] Add Library count, title/updated/recent sorting, file-type filtering, and page navigation. The [live API test](tests/test_postgres_api.py) verifies paginated totals and ordering without cross-account records.
-- [x] Implement account creation, sign-in, sign-out, session handling, and one-time password recovery with session revocation. Local development uses an ignored recovery inbox; hosted SMTP is configurable. Registration verification and abuse controls remain release work.
-- [x] Enforce account ownership on every current memory, file, export, and import endpoint, including cross-account read/write tests. Project, search, and assistant endpoints will receive the same checks when implemented.
-- [x] Create persistent records for current note/link/text-document types with title, URL or original-file reference, dates, user note, and processing status.
-- [x] Store current original uploads separately from extracted text with explicit provenance. Future AI-derived content will use its separate provenance in later phases.
-- [x] Implement create, view, edit, and delete operations for the current note/link memory records.
-- [x] Build the Library screen with usable rows/cards, sorting, pagination, and source/status indicators for current note, link, and text-document types. See [web app](src/App.tsx) and [API test](tests/test_postgres_api.py).
-- [x] Build the Memory detail screen with original source access, metadata, notes, and processing feedback for current types. See [web app](src/App.tsx) and [private-file test](tests/test_postgres_api.py).
-- [x] Validate current TXT/Markdown uploads for extension, 10 MiB size, UTF-8, and binary NULs before storage; reject unsupported inputs clearly. ZIP and bookmark imports enforce format and size limits. Additional source types need their own validation in Phase 3.
-- [x] Implement account export with source metadata, originals, extracted text, and user notes in the [documented version 1 format](docs/EXPORT_FORMAT.md).
-- [x] Import UTF-8 Netscape browser bookmark HTML and the version 1 Context OS ZIP for current note/link/document types, preserving supported metadata and reporting duplicates and failures. Live round-trip and bookmark tests in [tests/test_postgres_api.py](tests/test_postgres_api.py). Additional bookmark encodings and future source types remain for later phases.
-- [x] Implement permanent deletion for current records, extracted text, search fields, and originals. Object cleanup is transactionally queued and retried after unlink failures; see [migration](backend/migrations/0002_object_deletions.sql) and [live test](tests/test_postgres_api.py). Future embeddings and graph data will need deletion coverage in their phases.
-- [x] Add live PostgreSQL tests for account ownership, persistence, export/import round trips, recovery, malformed inputs, and deletion retries in an isolated test schema.
-- [x] **Phase 1 exit (local core platform):** a user can create, reopen, edit, export/import, and delete current memories; another account cannot access them. The [live PostgreSQL suite](tests/test_postgres_api.py) verifies these flows. Hosted launch controls remain in Phase 7.
+- [x] Scaffold React/TypeScript, the typed API client, FastAPI/Pydantic validation, PostgreSQL migrations, and durable background jobs. See [backend setup](backend/README.md) and [Docker Compose](compose.yaml).
+- [x] Versioned FastAPI service with liveness and database-readiness endpoints. See [API entry point](backend/contextos/main.py).
+- [x] Account creation, sign-in, sign-out, cookie sessions with CSRF checks, and one-time password recovery that revokes sessions. Local development uses an ignored recovery inbox; hosted SMTP is configurable.
+- [x] Enforce account ownership on every memory, file, search, organization, exploration, capture, export/import, and AI endpoint, with cross-account tests in the [live PostgreSQL suite](tests/test_postgres_api.py).
+- [x] Persistent note, link, pasted-text, document, image, PDF, webpage, and browser-capture memories with title, URL or original-file reference, dates, user note, and processing status.
+- [x] Store originals separately from extracted text with explicit provenance, content version, and hash.
+- [x] Library screen with count, sorting, file-type filter, pagination, and source/status indicators; Memory detail with original source access, metadata, notes, and processing feedback. See [web app](src/App.tsx).
+- [x] Account ZIP export (version 3) with source metadata, originals, extracted text, notes, organization, relationships, and annotations; import of versions 1–3 and Netscape bookmark HTML with duplicate and failure reporting. See [export format](docs/EXPORT_FORMAT.md) and round-trip tests.
+- [x] Permanent deletion of records, extracted text, search data, embeddings, generated content, relationships, annotations, and originals, with transactional, retried object cleanup.
+- [x] Live PostgreSQL tests in an isolated schema for ownership, persistence, export/import, recovery, malformed inputs, and deletion retries.
 
-## Phase 2 — One-click browser capture
+### Capture (verified, except browser QA)
 
-- [x] Create a Manifest V3 Chrome/Chromium extension using `activeTab`, `scripting`, and `storage`, with local API host access and optional HTTPS API host access. See [extension setup](extension/README.md).
-- [x] Pair with the signed-in web account using a ten-minute code and a revocable, 90-day capture-scoped credential. Expired/revoked credentials return to pairing. Live [API tests](tests/test_postgres_api.py) cover one-time code use and revocation.
-- [x] Implement one-click current-tab save in the popup: URL, title, time, and up to 2 MiB of readable visible text when accessible. Browser verification is still pending below.
-- [x] Implement in-progress, saved, duplicate, metadata-only, and error feedback in the popup.
-- [x] Allow editing a note and assigning or creating one project from the extension confirmation panel. Basic project assignments are included in account export/import.
-- [x] Add an optional visible-tab screenshot action with a private, owner-only file and 20 MiB server limit.
-- [x] Implement a text collector that skips form controls and values, contenteditable, hidden/inert/aria-hidden elements, and script/style content. Manual browser verification remains open below.
-- [x] Repeated saves of the same URL and unchanged readable text/note return the prior memory with `already_saved`; changed content or note creates a new event.
-- [x] Preserve a metadata-only URL/title record with a reason when text access fails, and expose retry in the popup and Memory detail.
-- [x] Link the confirmation panel to the exact saved memory in the web app.
-- [ ] Verify the unpacked extension in Chrome/Chromium on ordinary articles, dynamic pages, restricted pages, signed-in pages, and repeated captures. Check that hidden/form text is absent, screenshot content matches the visible area, and the popup layout feels polished. See [manual matrix](extension/README.md).
-- [ ] **Phase 2 exit:** a supported browser tab is saved with one click and can be found in the Library.
+- [x] Manifest V3 Chrome/Chromium extension using `activeTab`, `scripting`, and `storage`, paired through a ten-minute code and a revocable, 90-day capture-scoped credential. See [extension setup](extension/README.md).
+- [x] One-click current-tab save with up to 2 MiB of readable visible text; in-progress, saved, duplicate, metadata-only, and error feedback; note and project editing; optional visible screenshot (20 MiB limit); link to the saved memory.
+- [x] Text collector that skips form controls and values, contenteditable, hidden/inert/aria-hidden elements, and script/style content.
+- [x] Repeated identical captures return the prior memory with `already_saved`; restricted pages keep a metadata-only record with a reason and retry.
+- [x] Manual public-URL capture with private-network blocking, bounded fetch, and title/author/date/image metadata.
+- [x] Notes and pasted-text snippets as versioned, editable, searchable user content.
+- [x] TXT/Markdown (10 MiB), DOCX (25 MiB), PDF (50 MiB, 200 pages, page references), and PNG/JPEG/WebP (20 MiB) upload with worker extraction, OCR for images and up to 40 image-only PDF pages, and partial/failed states.
+- [x] Durable extraction jobs with pending/processing/ready/partial/failed statuses, and reprocessing that keeps originals, prior text, and notes on failure.
 
-## Phase 3 — Cross-source capture and extraction
+### Retrieval and projects (verified)
 
-- [x] Add manual URL capture in the web app with public-network-only, bounded readable-text extraction and available source, author, publication date, and image metadata. Show whether extracted text or only a URL was saved; no full-page archive is retained.
-- [x] Add standalone notes and pasted text/snippet capture. Pasted text is versioned user content that can be edited, searched, and exported/imported.
-- [x] Add PDF upload (50 MiB, 200 pages), worker-based text extraction and OCR for up to 40 image-only pages, page references, and a partial status when some pages still lack text. Preserve the original when extraction fails.
-- [x] Add the selected launch document formats (UTF-8 TXT/Markdown and DOCX) with extraction and clear unsupported-format feedback.
-- [x] Add PNG/JPEG/WebP image and screenshot-file upload with a private preview and original filename, MIME type, and size metadata. Browser visible-tab screenshots remain a separate Phase 2 action.
-- [x] Add OCR for supported images and scanned PDFs, with pixel, page, and text limits and partial/failed states.
-- [x] Build a durable extraction-job queue and pending/processing/ready/partial/failed statuses so files and manually fetched URLs appear in Library before processing completes.
-- [x] Allow reprocessing saved TXT/Markdown, DOCX, PDF, image, and manual URL sources without overwriting originals, prior extracted text, or user-authored notes.
-- [x] Preserve extraction provenance and content version/hash so derived data can be refreshed safely.
-- [x] Verify successful and failed extraction paths for TXT/Markdown, DOCX, images, PDFs, and manual URLs, including owner isolation and retained prior text on failed refresh.
-- [x] **Phase 3 exit:** each supported source can be saved, inspected, deleted, and searched when text is available. API integration tests cover the source flows; real-browser QA remains tracked under Phase 2.
+- [x] Keyword search over titles, extracted text, notes, and source metadata, with match reasons and a labeled partial-word fallback.
+- [x] Filters for type, domain, capture date, project, tag, and collection; search within a project; filters kept across result/detail navigation.
+- [x] Projects, tags, and collections with multi-assignment and no duplication of memories.
+- [x] Clear no-result, ambiguous-query, extraction-gap, and deleted-item states.
+- [x] Keyword retrieval baseline on the Phase 0 corpus: six synthetic cases reach the expected item within two results (five rank first). See [baseline results](evaluation/keyword_baseline_results.json).
+- [x] Manual relationships with type, explanation, and provenance; graph view with a list alternative; saved-item timeline; project overview pages; text- and page-anchored annotations flagged when the source changes.
 
-## Phase 4 — Search and organization
+### AI assistant (implemented with mocked provider)
 
-- [x] Index the current title, URL, and user note fields with SQLite FTS5 and verify search and reindexing after edits.
-- [x] Index titles, extracted text, user notes, and relevant source metadata for keyword/full-text search.
-- [x] Build the global Search screen with ranked results and clear reasons each result matched.
-- [x] Add filters for type, source/domain, capture date, project, tag, and collection where applicable.
-- [x] Add search within a project and preserve filters across result/detail navigation.
-- [x] Create projects and associate one memory with multiple projects without copying it.
-- [x] Add tags and collections with create, rename, assign, remove, and delete flows.
-- [x] Support moving from a search result to the original source or relevant text/page when available.
-- [x] Handle no results, ambiguous queries, extraction gaps, and deleted items clearly.
-- [x] Run the retrieval corpus from Phase 0; record correct-result rank and automated query-to-identification time in [the baseline results](evaluation/keyword_baseline_results.json). Human UI task time remains a Phase 7 validation.
-- [x] Test search isolation so one account's queries cannot return another account's content.
-- [x] **Phase 4 exit:** users can recover known items across source types and organize them without duplication. The six synthetic retrieval cases reach the expected item within two results (five rank first); broader observed retrieval quality remains for Phase 6 and public-readiness testing.
+- [x] Retryable embeddings for new or changed content with a documented provider, usage limit, and retry behavior (provider mocked in tests; no live key configured).
+- [x] Hybrid search labels semantic matches, shows snippets, and offers a separate keyword-ranked set when similarity is weak.
+- [x] Reviewable related-memory, project-association, typed-relationship, named-entity, and recurring-theme suggestions with quoted evidence and reversal.
+- [x] Project questions, single-source summaries, multi-source comparisons, and grounded ideas, with claims linked to memory and passage/page, and source facts, inference, and missing evidence distinguished.
+- [x] Cache safe repeated operations and invalidate cached output when source text changes.
+- [x] AI can be disabled; core capture, library, projects, graph, timeline, and keyword search stay functional.
 
-## Phase 5 — Context exploration
+### Foundation work still open
 
-- [x] Add manual relationships between memories with type, explanation, and provenance.
-- [x] Allow users to inspect, edit, and remove relationships.
-- [x] Build a simple graph view with readable labels, filtering, and direct links to memories.
-- [x] Provide a list alternative to the graph for accessibility and dense collections.
-- [x] Build a saved-item timeline with date, type, and project filters.
-- [x] Build project overview pages showing memories, project search, timeline, and connections.
-- [x] Add highlights/annotations with a stable page or text location where supported; changing source text flags the anchor as stale.
-- [x] Verify that deleting a memory cleans up links, graph entries, timeline entries, and annotations (live PostgreSQL test).
-- [x] **Phase 5 exit:** users can trace and manage context around a memory from project, graph, and timeline views. Migration applied, production build passed, and 32 tests passed; visual/accessibility review remains in Phase 7.
+- [x] Add memory types beyond source kinds (backend): `memory_type` content/decision/correction/preference/question/assumption/task/session, decision, correction, and preference detail tables, `open_state` for questions/assumptions/tasks, account-scoped CRUD with confirm/disable, and `memory_type` filters on list and search. AI-originated items start as proposals and are not authoritative until confirmed (database-enforced for decisions); temporary corrections need an expiry, cannot be edited into a permanent scope, and preferences have no temporary scope. See [migration 0013](backend/migrations/0013_memory_model.sql), [typed memory API](backend/contextos/typed_memories.py), and [memory-model tests](tests/test_memory_model.py).
+- [x] Memory-type UI: Decisions (status/project filters, form, confirm, supersede-by, history chain), Corrections and Preferences (scope picker, required expiry for temporary, confirm, enable/disable, delete, in-effect reason), question/assumption/task/session notes with an open/resolved toggle, and memory-type filters. See [views](src/views). Checked in headless Chrome with a throwaway account; screenshots in the git-ignored `.preview/step5/`.
+- [x] Add temporal status and supersession (backend): `currency` current/superseded/outdated/historical, `valid_from`/`valid_to` on memories and relationships, and `POST /v1/memories/{id}/supersede`, which records `superseded_by` and a `supersedes` link in one transaction and rejects self-references, cycles, and cross-account IDs. Superseded memories stay readable and listed, with a `currency` filter. See [memory-model tests](tests/test_memory_model.py).
+- [x] Hybrid search down-weights and labels superseded, outdated, and historical memories and unconfirmed typed proposals; assistant project questions exclude superseded/outdated memories unless history is requested, then mark them historical. Weights are in one untuned `RankingConfig` ([retrieval.py](backend/contextos/retrieval.py)). See [retrieval tests](tests/test_retrieval.py).
+- [x] Show temporal status, validity, superseded-by links, and trust labels (superseded, outdated, unconfirmed) in memory detail, lists, and search results, with a status-in-time filter and a supersede action. Checked in headless Chrome with a throwaway account; screenshots in the git-ignored `.preview/step5/`.
+- [x] Apply the same current-knowledge preference in the context compiler: superseded and outdated items are left out with a reason, or labelled historical on request. See [compiler tests](tests/test_compiler.py).
+- [x] Add relationship types `supersedes`, `corrects`, `depends_on`, `resolves`, `derived_from`, `belongs_to`, `mentioned_in`, `resulted_in`, and `associated_with`, and entity types `project`, `idea`, `technology`, and `event`, with database checks, API validation, AI-proposal validation (evidence-checkable types only; never `supersedes`), and export/import. `supersedes` is created only by the supersede action. See [memory-model tests](tests/test_memory_model.py).
+- [x] Display and filter the new relationship types in the graph and list views with readable labels, edge labels, and validity dates; `supersedes` is shown but only created by the supersede action.
+- [x] Add one scoped, revocable, hashed-at-rest token model for extension, desktop, MCP, and API clients: `api_tokens` with `capture`/`read`/`compile`/`write_proposals` scopes, optional project restriction, required expiry, a content-free `token_access_log`, web-session create (secret shown once)/list/revoke/access-log endpoints, and a `token_session(scope)` dependency used by the first token-authenticated read routes. Deleting a memory removes its ID from the log. See [migration 0014](backend/migrations/0014_api_tokens.sql), [token API](backend/contextos/api_tokens.py), and [memory-model tests](tests/test_memory_model.py).
+- [ ] Move the browser extension's pairing credential onto `api_tokens` (capture scope) without breaking existing paired extensions, then retire `extension_credentials`.
+- [x] Token management in Settings: create (name, client, scopes, optional projects, expiry), secret shown once with copy, list, revoke, and an access log of routes, time, and memory titles (never content). Checked in headless Chrome with a throwaway account; screenshots in the git-ignored `.preview/step5/`.
+- [x] Store passage-level embeddings with an HNSW cosine index ([migration 0015](backend/migrations/0015_passage_embeddings.sql)): PDF pages and offset-anchored chunks of other saved text, embedded in budgeted batches, skipped when unchanged, re-queued on content change, and removed on deactivation, deletion, or derived-data deletion. Hybrid search fuses keyword, memory-level, and best-passage matches in one keyword pass and returns the passage snippet and page. Verified with a mocked provider in [retrieval tests](tests/test_retrieval.py).
+- [ ] Measure passage-level recall and latency against memory-level vectors with a real embedding model and a representative library.
+- [x] Select assistant sources for project questions by relevance (passage and note keyword matches fused with passage and memory vectors), within 24 sources of 1,200 characters, with `source_selection` reported and the cache keyed by the selected sources. Summaries, comparisons, and ideas keep explicit selections. See [retrieval tests](tests/test_retrieval.py).
+- [x] The assistant panel states how its sources were selected (relevance, recent fallback, or your selection) and marks historical sources.
+- [ ] Per-source explanation of why each individual passage was chosen.
+- [x] Make the AI provider and models configurable per deployment: `CONTEXT_OS_AI_PROVIDER` selects an adapter implementing `embed_many`/`generate`, `CONTEXT_OS_AI_EMBEDDING_MODEL` defaults to `text-embedding-3-small`, and `CONTEXT_OS_AI_ANSWER_MODEL` has no default, so answers report unavailable until it is set. See [AI notes](docs/PHASE_6_AI.md) and [retrieval tests](tests/test_retrieval.py).
+- [ ] Optional per-account provider/model choice and a second (local) provider adapter.
+- [x] Fix the AI budget month boundary: `reserve` returns its month and every `settle`/`refund` uses it. A frozen-clock test crosses midnight UTC on 1 December in [retrieval tests](tests/test_retrieval.py).
+- [ ] Complete hybrid retrieval that combines partial clues (meaning, entities, approximate dates, source, image text) with filters preserved; evaluate vague-memory queries on the Phase 0 corpus against the keyword baseline with a live provider. (The `--hybrid` evaluation run with a fake embedding only exercises the code path; see [evaluation](evaluation/README.md).)
+- [x] Deleting a project that corrections or preferences are scoped to is refused with a clear 409 until they are re-scoped or deleted, so no scope points at a missing project. See [retrieval tests](tests/test_retrieval.py).
+- [ ] Show currency cost limits and complete the provider data-retention review before private content is sent; prohibit training on private memories without explicit consent.
+- [ ] Test assistant citations for factual support with a live provider (identity, isolation, disabled, and over-budget states already pass).
+- [x] Dark theme from the graphite palette: tokenised colors (`src/theme-tokens.css`, `src/views.css`), Light/Dark/Match system in Settings stored in localStorage, text colors checked to at least 4.5:1 on dark surfaces. Checked in headless Chrome with a throwaway account; screenshots in the git-ignored `.preview/step5/`. The extension popup remains light only.
+- [x] Split `src/App.tsx` into hash-routed views (Home, Inbox, Memories, Search, Projects, Graph, Timeline, Decisions, Corrections, Preferences, Settings) with shared hooks (`useMemoryList`, `useCapture`) and a `MemoryDetail` component; filters, Ctrl/Cmd+K, and `?memory=` links still work.
+- [x] Export format version 4 includes memory type, open state, temporal status and supersession, decision/correction/preference details, and relationship validity; import remaps project scopes and supersession, rejects mistyped details and cycles, and still accepts versions 1–3. See [export format](docs/EXPORT_FORMAT.md) and [memory-model tests](tests/test_memory_model.py).
+- [ ] Extend export/import to approved entities and AI suggestions; add Markdown and JSON export alongside the ZIP.
+- [ ] Add extra capture formats (for example PPTX, XLSX/CSV, EPUB, HTML files, and audio/video transcripts), each with limits, extraction, failure states, and tests.
+- [ ] Add first-run onboarding: account setup, extension pairing, first capture, first search, and AI opt-in explained.
 
-## Phase 6 — Intelligent Memory
+## 2. Universal desktop layer
 
-- [x] Implement embeddings for new or changed content with a documented provider, usage limit, and retry behavior (provider mocked in tests; live key unavailable).
-- [ ] Add hybrid keyword and semantic retrieval with source/date/project filters preserved; combine available partial clues such as meaning, entities, approximate dates, source, and extracted image text. Do not imply unsupported visual matching.
-- [ ] Evaluate vague-memory queries against the Phase 0 corpus and compare results with the keyword baseline.
-- [x] Label semantic matches and show source snippets; when semantic similarity is weak, provide a separate keyword-ranked alternative set. Detailed explanation quality still needs live evaluation.
-- [x] Add related-memory suggestions with similarity evidence and user approval/dismissal.
-- [x] Add suggested typed relationships and named entities with quoted source evidence, visible model provenance, approval/dismissal, and reversal controls (mocked provider tests; live suggestion quality remains to evaluate).
-- [x] Suggest relevant memories for a project, including memories already associated with other projects; let the user approve or dismiss associations.
-- [x] Surface recurring terms and phrases across project memories as local tag or collection suggestions for per-memory review; model-based theme quality remains unevaluated.
-- [x] Add project-specific assistant questions over the user's saved sources, including research synthesis and identification of unanswered questions where evidence permits (mocked provider; live quality pending).
-- [x] Add single-source summaries and multi-source comparisons on demand (mocked provider; live quality pending).
-- [x] Generate ideas grounded in selected memories, identifying supporting sources and model inference (mocked provider; live quality pending).
-- [x] Link assistant claims to the underlying memory and passage/page when available.
-- [x] Distinguish source facts, model inference, and missing evidence in assistant responses.
-- [x] Cache safe repeated operations and avoid regenerating unchanged content unnecessarily.
-- [x] Let users disable AI; core capture, library, projects, graph, timeline, and keyword search remain functional.
-- [ ] Show AI processing disclosure and usage/cost limits before private content is sent to a provider; prohibit training on private memories without explicit user consent. Disclosure, opt-in, and token ceiling are implemented; currency cost limits and provider-retention review remain.
-- [x] Include embeddings and generated content in deletion/reprocessing behavior.
-- [ ] Test citations against source passages and test the disabled/over-budget AI states. Citation identity, account isolation, disabled, and over-budget tests pass; factual support still needs live evaluation.
-- [ ] **Phase 6 exit:** vague retrieval and source-grounded assistance work across a project, with measured quality and optional AI.
+A native, Windows-first desktop utility (Tauri 2, see [architecture](docs/ARCHITECTURE.md)) with global shortcuts, a floating command palette, cross-application capture, and contextual recall.
 
-## Phase 7 — Public release readiness
+- [x] Server side of desktop pairing: one-use 10-minute codes exchanged for a revocable desktop `api_token` (read, capture, compile; 90 days), plus token-scoped palette routes (search with trust labels, memory preview with related memories, quick text capture with provenance, compile, self-revoke). Tested for one-use, expiry, revocation, scopes, project restriction, isolation, and access logging in [desktop tests](tests/test_desktop.py); desktop devices are listed and revocable in Settings.
+- [ ] Desktop client stores the credential in Windows Credential Manager (written in [desktop/src-tauri](desktop/src-tauri), not yet compiled or run).
+- Desktop shell status: the Tauri 2 tray, shortcuts, palette window, autostart, and credential code are written but **not built or run** (no Rust/MSVC toolchain on the development machine). The palette UI builds and type-checks. See [desktop/README.md](desktop/README.md) for prerequisites and the manual Windows verification checklist; the items below stay open until that checklist passes on a real build.
+- [ ] Tauri desktop tray utility: hide on close, explicit quit, visible connection and sign-in state.
+- [ ] Keyboard-first floating palette using real account-scoped search, with source preview and explicit copy/open.
+- [ ] Configurable global shortcuts with visible conflict and registration errors.
+- [ ] Explicit cross-application capture of selected text, clipboard, screenshots, and the active window's source, with exclusions.
+- [ ] Contextual recall from the palette based on the current application or document.
+- [ ] Manual verification on Windows of tray, shortcut, focus, multi-monitor, and DPI behavior.
 
-- [ ] Apply the approved visual system consistently across every web app and extension screen.
-- [ ] Review visual polish at common desktop and small-screen sizes, including dense and empty data states.
-- [ ] Verify keyboard navigation, focus order, contrast, reduced motion, screen-reader labels, and graph alternative.
-- [ ] Complete security review for authentication, authorization, uploads, URL fetching, extension messaging, and AI data flow.
-- [ ] Add rate limits, abuse protection, safe error handling, and monitoring without logging raw private content.
-- [ ] Verify backups and a restore procedure with a test restore.
-- [x] Include relationships and annotations in account ZIP export/import and verify a round trip, including repeated import and malformed cross-reference rejection (live PostgreSQL tests).
-- [ ] Test performance with a representative library size and document practical limits.
-- [ ] Run end-to-end tests for capture, extraction, search, project use, deletion/export, and assistant citations.
-- [ ] Test the extension on supported browser versions and prepare store listing, permissions description, and privacy disclosures.
-- [ ] Prepare production hosting, domain, TLS, database/storage migrations, and deployment/rollback procedure.
-- [x] Write user help for saving, finding, exporting, deleting, and AI settings. See [user guide](docs/USER_GUIDE.md).
-- [ ] Update developer setup, run, test, and deployment documentation.
-- [ ] Complete a staging walkthrough of the entire user journey and resolve launch-blocking defects.
-- [ ] **Phase 7 exit:** the deployed staging product meets functional, visual, accessibility, security, and recovery checks; public launch is ready.
+## 3. Core differentiation
 
-## Release 2 ? Platform expansion
+Active context awareness, the Context Compiler, context injection, and decision, correction, and temporal memory.
 
-- [ ] Add portable, permission-scoped access to selected memories and project knowledge through an API and MCP.
-- [ ] Expand import from supported external services and additional formats.
-- [ ] Explore desktop and mobile capture, selected activity history, and optional encrypted cross-device sync.
-- [ ] Explore context-aware resurfacing and optional shared project spaces.
+- [ ] Active context signals: permitted, user-visible signals (active app, window title, URL, selected project) with per-app exclusions and a pause control; no background content capture without consent.
+- [x] Context compiler v1 ([compiler.py](backend/contextos/compiler.py)): deterministic pipeline that works with AI off; retrieves evidence (keyword, plus passage/memory vectors when AI is on) within the account and project, adds confirmed decisions, rejected alternatives, constraints, assumptions, in-scope corrections and preferences (global, project, caller app, task), and open questions; drops duplicates and superseded items, flags `contradicts` links and references to replaced decisions, keeps proposals out by default, and fits a token budget (characters ÷ 4 + 12 per item) keeping decisions and corrections first. Every item has its source, reason, and trust label; left-out items have a reason. See [compiler tests](tests/test_compiler.py).
+- [ ] Compression (summarising long sources) — not in v1; any model-based compression must be opt-in, budgeted, labelled as generated, and keep citations.
+- [x] Context packets ([migration 0016](backend/migrations/0016_context_packets.sql), [API](backend/contextos/packets.py)): saved drafts grouped into vision §25 sections (empty ones omitted); include/exclude, edit text, reorder, edit objective; approve; delete; content-free editing feedback; included in account export version 5 and deleted with their memories. Context packets view and a “Compile context for this project” entry on project pages. Checked in headless Chrome; screenshots in the git-ignored `.preview/step6/`.
+- [x] Context transfer v1: copy as Markdown (numbered source citations) or JSON (`contextos-context-packet/1`) and download, only after approval; nothing is sent automatically. A `compile`-scoped token can compile and read packets within its projects, with secrets redacted and every request in the access log. Checked in headless Chrome; screenshots in the git-ignored `.preview/step6/`.
+- [ ] Browser-extension and desktop insertion of approved packets, with a record of where each was pasted.
+- [x] Evaluation harness for the compiler on a synthetic corpus against keyword, hybrid, recency top-k and naive concatenation ([results and limitations](evaluation/compiler/README.md)). On this set the compiler keeps required decisions/corrections and avoids stale and unconfirmed items, but at a tight budget covers fewer relevant sources than keyword top-k.
+- [ ] Evaluate the compiler on real libraries, with a real embedding model, downstream AI task quality, and user editing effort.
+- [ ] Decision memory: capture decisions with reasoning, alternatives, and status, and link them to the memories that informed them.
+- [ ] Correction memory: offer to remember a user correction of an AI or prior assumption and apply it in later compilation.
 
-These are future scope, not prerequisites for Release 1. Implement smaller compatible improvements in Release 1 when practical.
+## 4. Work continuity
+
+Session capture, Resume, project state, and interruption recovery.
+
+- [x] Work sessions ([migration 0018](backend/migrations/0018_work_sessions.sql), [API](backend/contextos/sessions.py)): explicit checkpoints with objective, why, reason, done, open questions, problems, next steps, user-typed resources (http(s) links or plain-text paths, never read by the server), and links to memories; list, edit, end, delete; Checkpoint in the header and on project pages; included in export version 6 and deleted with the memory. See [session tests](tests/test_sessions.py). Checked in headless Chrome; screenshots in the git-ignored `.preview/step8/`.
+- [x] Resume: a deterministic, cited reconstruction of the latest session (what, why, done, problem, decisions changed since the previous session, unresolved items, resources, next steps, memories added since) per project, with links that open only on click, a Home “Resume <project>” banner, and a “Where you left off” section in compiled context packets. See [session tests](tests/test_sessions.py). Checked in headless Chrome; screenshots in the git-ignored `.preview/step8/`.
+- [ ] Desktop palette Resume (`Ctrl+Shift+J`) and checkpoint form — written, verifiable only once the desktop shell builds.
+- [ ] Optional AI session summary (labelled as generated).
+- [ ] Project state: a current-state view per project built from active decisions, open questions, and tasks.
+- [x] Interruption recovery v1: quick checkpoints before meetings, breaks, switches, or the end of the day, and a reconstruction that states it does not restore application state or unsaved work. Reopening is limited to clicking saved web links.
+- [ ] Reopening local files, folders, or workspaces from the desktop app.
+
+## 5. Advanced intelligence
+
+Rediscovery, contradiction detection, knowledge gaps, cross-project connections, and a living knowledge graph.
+
+- [ ] Intelligent rediscovery: resurface relevant past memories at useful moments, with controls and reasons.
+- [ ] Contradiction detection between memories and decisions, with quoted evidence and user review.
+- [ ] Knowledge gap detection: identify unanswered questions and missing evidence in a project.
+- [ ] Cross-project connections with review and provenance.
+- [ ] Living knowledge graph that updates as memories are superseded, corrected, or resolved.
+
+## 6. Platform expansion
+
+MCP, APIs, a developer SDK, synchronization, and team and organizational memory.
+
+- [x] Read-only MCP server ([mcp/](mcp/README.md)): stdio, no third-party dependencies, tools for search, memory, related memories, projects, project context, compile, decisions, current decisions, preferences, corrections, and recent sessions, all through scoped token routes with project restriction and access logging; memory text labelled as untrusted. Tested with a subprocess client in [MCP tests](tests/test_mcp.py).
+- [ ] MCP write tools (`add_memory`, `propose_decision`, `propose_correction`) as proposals under `write_proposals`, and a check with a real MCP client such as Claude Desktop.
+- [ ] Portable context passport: a user-controlled, scoped bundle of preferences, decisions, and project context usable across AI tools.
+- [ ] Documented external API and developer SDK.
+- [ ] Optional encrypted cross-device synchronization.
+- [ ] Shared project spaces, team context, and organizational memory.
+
+## Trust, privacy, and release readiness
+
+Applies across all priorities and must pass before a public launch.
+
+- [x] Privacy center: stored counts and original-file size, derived data, AI provider calls per month and which memories were sent (no content), active tokens and desktop devices with one-click revoke, recent token requests, AI off with derived-data deletion, secret flags, export, and account deletion. See [privacy tests](tests/test_privacy.py). Checked in headless Chrome; screenshots in the git-ignored `.preview/step9/`.
+- [x] Account deletion with password and typed confirmation removes every row the account owns and its original files; a test enumerates every table with an `account_id` column. Checked in headless Chrome; screenshots in the git-ignored `.preview/step9/`.
+- [x] Secret scan before transfer: packets are scanned for likely private keys, cloud/API/GitHub/Slack tokens, JWTs, passwords in URLs or assignments, and Luhn-valid card numbers; approval needs redaction or explicit acknowledgement, “Redact all” replaces findings, and token responses are always redacted. See [compiler tests](tests/test_compiler.py).
+- [x] Secrets are redacted from all text sent to the AI provider (embeddings, search queries, answers, analysis, compile objectives), with a content-free record of each call and its redaction count; optional secret flags on saved memories offer a redacted copy while keeping the earlier version. See [privacy tests](tests/test_privacy.py).
+- [ ] Detection of personal data beyond secrets, and automatic redaction at capture time.
+- [x] Access log visible to the user: per-token request log (Settings) and recent token requests plus AI provider calls (Privacy center), without content.
+- [ ] Rate limits and abuse protection on authentication, recovery, uploads, URL fetching, capture, and AI routes.
+- [ ] Email verification at registration.
+- [ ] Monitoring and safe error handling without logging raw private content.
+- [ ] Backups with a verified test restore and a documented procedure.
+- [ ] Security review of authentication, authorization, uploads, URL fetching, extension messaging, desktop credentials, and AI data flow.
+- [ ] Real-browser extension QA in Chrome/Chromium on ordinary, dynamic, restricted, and signed-in pages and repeated captures; confirm hidden/form text is absent, screenshots match the visible area, and the popup is polished. See [manual matrix](extension/README.md).
+- [ ] Apply the visual system consistently and review it at desktop and small-screen sizes with dense and empty data.
+- [ ] Accessibility: keyboard navigation, focus order, contrast, reduced motion, screen-reader labels, and graph alternative.
+- [ ] Performance testing with a representative library size, with documented limits.
+- [ ] End-to-end tests for capture, extraction, search, projects, deletion/export, and assistant citations.
+- [ ] Extension store listing, permissions description, and privacy disclosures.
+- [ ] Production hosting, domain, TLS, migrations, and deployment/rollback procedure, plus a staging walkthrough of the full journey.
+- [x] User help for saving, finding, exporting, deleting, and AI settings. See [user guide](docs/USER_GUIDE.md).
+- [ ] Update developer setup, run, test, and deployment documentation as each priority lands.
 
 ## Release record
 

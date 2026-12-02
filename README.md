@@ -1,6 +1,6 @@
 # Context OS
 
-Context OS is a personal memory system for capturing, connecting, and finding information across sources and projects, including when the user remembers only partial clues. The intended first release is a web app and browser extension with source-preserving capture, project memory, an explainable knowledge graph, hybrid retrieval, and a source-grounded assistant. The current implementation is a **local development slice**: a light-theme library with account sign-in, private uploads, import/export, explicit browser capture, project exploration, and optional Intelligent Memory code. Cloud AI is off by default and has not been evaluated with a live API key. The complete product scope and sequence are in [ROADMAP.md](ROADMAP.md) and [IMPLEMENTATION_CHECKLIST.md](IMPLEMENTATION_CHECKLIST.md).
+Context OS is a personal memory system for capturing, connecting, and finding information across sources and projects, including when the user remembers only partial clues. The intended first release is a web app and browser extension with source-preserving capture, project memory, an explainable knowledge graph, hybrid retrieval, and a source-grounded assistant. The current implementation is a **local development slice**: a light-theme library with account sign-in, private uploads, import/export, explicit browser capture, project exploration, and optional Intelligent Memory code. Cloud AI is off by default and has not been evaluated with a live API key. The full product direction is in the [product vision](docs/PRODUCT_VISION.md), and build status and priorities are tracked in [IMPLEMENTATION_CHECKLIST.md](IMPLEMENTATION_CHECKLIST.md).
 
 ## Planned first release
 
@@ -20,14 +20,14 @@ Phase 0 decisions are in the [product and architecture specification](docs/PHASE
 
 The active web app uses the FastAPI/PostgreSQL backend. Follow [backend setup](backend/README.md) to start PostgreSQL, apply migrations, and run the API and worker; then run `npm.cmd install` and `npm.cmd run dev` (or `npm install` and `npm run dev` on other systems), and open `http://127.0.0.1:5173/`. The development UI proxies `/v1` to port 8766. Do not rerun database initialization against an existing data volume.
 
-The older `python -m server.app` and `data/context.db` belong to the retained SQLite prototype; they do not serve the current `/v1` web app. Preserve existing databases and snapshots.
+Preserve existing databases and snapshots, including `data/context.db` and `data/legacy-snapshot.zip`.
 
 ## Verify
 
 - Backend tests: `.venv\Scripts\python -m unittest discover -s tests -v` (the PostgreSQL integration class needs a running configured database).
 - Frontend type check and production build: `npm.cmd run build` (or `npm run build`).
 
-See the [repository audit](docs/REPOSITORY_AUDIT.md) for current verification limits and the [desktop roadmap](docs/IMPLEMENTATION_ROADMAP.md) for the new product direction.
+See the [repository audit](docs/REPOSITORY_AUDIT.md) for current verification limits and the [implementation checklist](IMPLEMENTATION_CHECKLIST.md) for what comes next, including the desktop layer.
 
 ## Current limits
 
