@@ -157,3 +157,5 @@ body { background: var(--canvas); }
 .packet-list-item.active, .packet-list-item:hover { border-color: var(--accent); }
 a.secondary-button { text-decoration: none; }
 @media (max-width: 760px) { .packet-item { grid-template-columns: 1fr; } .packet-item-actions { grid-column: 1; grid-row: auto; } .packet-objective { flex-direction: column; align-items: stretch; } }
+.desktop-pairing { border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
+.desktop-pairing h4 { margin: 0; }

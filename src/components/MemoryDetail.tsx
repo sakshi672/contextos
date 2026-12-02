@@ -55,6 +55,7 @@ function TemporalSection({ memory, onOpen, onChanged, notify }: { memory: Memory
       {memory.superseded_by && <><span>Replaced by</span><button className="link-button" onClick={() => onOpen(memory.superseded_by!)}>{replacedTitle ?? 'Loading…'} <ArrowRight size={13} /></button></>}
       {memory.valid_from && <><span>Valid from</span><strong>{formatDateTime(memory.valid_from)}</strong></>}
       {memory.valid_to && <><span>Valid until</span><strong>{formatDateTime(memory.valid_to)}</strong></>}
+      {memory.capture_context && <><span>Captured from</span><strong>{[memory.capture_context.device && `desktop app “${memory.capture_context.device}”`, memory.capture_context.app, memory.capture_context.window_title].filter(Boolean).join(' · ')}{memory.capture_context.url && <> · <a href={memory.capture_context.url} target="_blank" rel="noopener noreferrer">source</a></>}</strong></>}
     </div>
     {memory.open_state && <div className="open-state" role="group" aria-label={`${memoryTypeLabels[type]} state`}>
       <button aria-pressed={memory.open_state === 'open'} className={memory.open_state === 'open' ? 'filter active' : 'filter'} onClick={() => void patch({ open_state: 'open' }, 'Marked open')}>Open</button>

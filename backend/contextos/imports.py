@@ -426,6 +426,10 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
         raise ValueError("Web page assets must be a single screenshot")
     if kind == "web_page" and row.get("capture_method", "browser") not in {"browser", "manual"}:
         raise ValueError("Invalid page capture method")
+    if kind != "web_page" and row.get("capture_method", "browser") not in {"browser", "manual", "desktop"}:
+        raise ValueError("Invalid capture method")
+    if row.get("capture_context") is not None and not isinstance(row["capture_context"], dict):
+        raise ValueError("Invalid capture provenance")
     if kind == "web_page" and row.get("source_image_uri"):
         image_url = urlsplit(row["source_image_uri"])
         if image_url.scheme not in {"http", "https"} or not image_url.hostname or len(row["source_image_uri"]) > 2048:
@@ -486,19 +490,21 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
             db.execute("""INSERT INTO memories (id, account_id, kind, title, source_uri, source_domain,
                 captured_at, published_at, status, user_note, capture_reason, capture_method,
                 source_author, source_image_uri, created_at, updated_at,
-                memory_type, open_state, currency, valid_from, valid_to)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                memory_type, open_state, currency, valid_from, valid_to, capture_context)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (memory_id, account_id, kind, title, uri, domain, timestamp(row.get("captured_at")),
                  timestamp(row["published_at"]) if row.get("published_at") else None,
                  status,
                  note, row.get("capture_reason") if kind in {"web_page", "pdf"} else None,
-                 row.get("capture_method", "browser") if kind == "web_page" else "browser",
+                 row.get("capture_method", "browser") if kind == "web_page" else
+                 ("desktop" if row.get("capture_method") == "desktop" else "browser"),
                  row.get("source_author") if kind == "web_page" else None,
                  row.get("source_image_uri") if kind == "web_page" else None,
                  timestamp(row.get("created_at")), timestamp(row.get("updated_at")),
                  memory_type, open_state, row.get("currency", "current"),
                  timestamp(row["valid_from"]) if row.get("valid_from") else None,
-                 timestamp(row["valid_to"]) if row.get("valid_to") else None))
+                 timestamp(row["valid_to"]) if row.get("valid_to") else None,
+                 json.dumps(row["capture_context"]) if row.get("capture_context") else None))
             if memory_type in TYPED_COLUMNS:
                 insert_details(db, account_id, memory_id, memory_type, details, project_names or {})
             for asset in assets:

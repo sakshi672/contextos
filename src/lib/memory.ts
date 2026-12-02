@@ -28,6 +28,7 @@ type Shared = TemporalFields & {
   page_number?: number | null
   organization?: Organization
   details?: Record<string, unknown> | null
+  capture_context?: { source?: string; device?: string; app?: string; window_title?: string; url?: string } | null
 }
 export type Memory = Shared & { source_url: string; note: string }
 export type StoredMemory = Shared & { source_uri: string | null; user_note: string }

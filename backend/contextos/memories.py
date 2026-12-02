@@ -18,7 +18,7 @@ from .organization import assignments_for
 router = APIRouter(prefix="/v1/memories", tags=["memories"])
 FIELDS = ("id, kind, title, source_uri, source_domain, captured_at, published_at, status, user_note, "
           "capture_reason, capture_method, source_author, source_image_uri, created_at, updated_at, "
-          "memory_type, open_state, currency, valid_from, valid_to, superseded_by")
+          "memory_type, open_state, currency, valid_from, valid_to, superseded_by, capture_context")
 MemoryType = Literal["content", "decision", "correction", "preference", "question", "assumption", "task", "session"]
 # Types with their own detail table are created through their dedicated endpoints.
 PLAIN_TYPES = ("content", "question", "assumption", "task", "session")

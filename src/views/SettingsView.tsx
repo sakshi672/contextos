@@ -32,6 +32,23 @@ function AccessLog({ token }: { token: Token }) {
     <tbody>{entries.map(entry => <tr key={entry.id}><td>{formatDateTime(entry.at)}</td><td><code>{entry.method} {entry.route}</code></td><td>{entry.status_code === 403 ? 'Denied' : 'Allowed'}</td><td>{entry.memories.length ? entry.memories.map(item => item.title ?? 'Deleted memory').join(', ') : '—'}</td></tr>)}</tbody></table>
 }
 
+function DesktopPairing({ onPaired, notify }: { onPaired: () => void; notify: (text: string) => void }) {
+  const [code, setCode] = useState<{ code: string; expires: number } | null>(null)
+  const [error, setError] = useState('')
+  async function create() {
+    setError('')
+    try { const value = await api<{ code: string; expires_in_seconds: number }>('/desktop/pairings', { method: 'POST' }); setCode({ code: value.code, expires: Date.now() + value.expires_in_seconds * 1000 }) }
+    catch (cause) { setError(errorText(cause, 'Could not create a pairing code.')) }
+  }
+  return <div className="desktop-pairing">
+    <h4>Desktop app</h4>
+    <p className="field-help">Pair the Windows desktop app with a one-time code. It receives its own token (search, quick capture, and context compile; 90 days) and stores it in Windows Credential Manager. Paired devices appear in the list below, where you can revoke them.</p>
+    {code ? <div className="token-secret" role="status"><p><strong>Enter this code in the desktop app.</strong> It works once and expires at {new Date(code.expires).toLocaleTimeString()}.</p><div className="token-secret-row"><code aria-label="Desktop pairing code">{code.code}</code><button className="secondary-button" onClick={() => { void navigator.clipboard.writeText(code.code); notify('Pairing code copied') }}><Copy size={15} /> Copy</button><button className="secondary-button" onClick={() => { setCode(null); onPaired() }}>Done</button></div></div>
+      : <button className="secondary-button" onClick={() => void create()}><Monitor size={15} /> Pair desktop app</button>}
+    {error && <div className="inline-error" role="alert">{error}</div>}
+  </div>
+}
+
 function TokensPanel({ organization, notify }: { organization: Organization; notify: (text: string) => void }) {
   const [tokens, setTokens] = useState<Token[]>([])
   const [creating, setCreating] = useState(false)
@@ -63,6 +80,7 @@ function TokensPanel({ organization, notify }: { organization: Organization; not
   return <section className="explore-create" aria-labelledby="tokens-title">
     <div className="typed-form-head"><div><div className="section-kicker">INTEGRATIONS</div><h3 id="tokens-title">Access tokens</h3></div>{!creating && <button className="primary-button" onClick={() => { setCreating(true); setSecret(null) }}><Plus size={16} /> New token</button>}</div>
     <p>Tokens let a desktop app, MCP client, or script read your memories with limited scopes. Each token expires, can be revoked at any time, and every request it makes is logged. The browser extension still uses its own pairing code.</p>
+    <DesktopPairing onPaired={load} notify={notify} />
     {secret && <div className="token-secret" role="status"><p><strong>Copy the token for “{secret.name}” now.</strong> It is shown only once and cannot be recovered.</p><div className="token-secret-row"><code aria-label="New token secret">{secret.token}</code><button className="secondary-button" onClick={() => { void navigator.clipboard.writeText(secret.token); notify('Token copied') }}><Copy size={15} /> Copy</button><button className="icon-button" aria-label="Hide token" onClick={() => setSecret(null)}><X size={16} /></button></div></div>}
     {creating && <form className="explore-form token-form" aria-label="New access token" onSubmit={event => { event.preventDefault(); void create() }}>
       <div className="explore-two"><label>Name<input required autoFocus maxLength={120} value={name} onChange={event => setName(event.target.value)} placeholder="Work laptop" /></label>
@@ -75,7 +93,7 @@ function TokensPanel({ organization, notify }: { organization: Organization; not
     </form>}
     {error && <div className="inline-error" role="alert">{error}</div>}
     {tokens.length ? <ul className="token-list">{tokens.map(token => <li key={token.id} className={token.active ? '' : 'inactive'}>
-      <div className="token-head"><KeyRound size={16} /><strong>{token.name}</strong><span className="status-pill">{kindLabels[token.client_kind]}</span><span className={token.active ? 'authority-badge active' : 'authority-badge inactive'}>{token.revoked_at ? 'Revoked' : token.active ? 'Active' : 'Expired'}</span></div>
+      <div className="token-head">{token.client_kind === 'desktop' ? <Monitor size={16} /> : <KeyRound size={16} />}<strong>{token.client_kind === 'desktop' ? `Desktop app · ${token.name}` : token.name}</strong><span className="status-pill">{kindLabels[token.client_kind]}</span><span className={token.active ? 'authority-badge active' : 'authority-badge inactive'}>{token.revoked_at ? 'Revoked' : token.active ? 'Active' : 'Expired'}</span></div>
       <p className="typed-muted">Scopes: {token.scopes.join(', ')} · {projectNames(token.project_ids)} · Expires {formatDateTime(token.expires_at)} · {token.last_used_at ? `Last used ${formatDateTime(token.last_used_at)}` : 'Never used'}</p>
       <div className="typed-actions"><button className="secondary-button" aria-expanded={logFor === token.id} onClick={() => setLogFor(logFor === token.id ? null : token.id)}>Access log</button>{token.active && <button className="delete-button" onClick={() => void revoke(token)}>Revoke</button>}</div>
       {logFor === token.id && <AccessLog token={token} />}

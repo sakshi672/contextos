@@ -36,7 +36,7 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
         memories = db.execute(
             "SELECT id, kind, title, source_uri, source_domain, captured_at, published_at, "
             "status, user_note, capture_reason, capture_method, source_author, source_image_uri, created_at, updated_at, "
-            "memory_type, open_state, currency, valid_from, valid_to, superseded_by "
+            "memory_type, open_state, currency, valid_from, valid_to, superseded_by, capture_context "
             "FROM memories WHERE account_id = %s ORDER BY id",
             (account_id,),
         ).fetchall()
