@@ -140,7 +140,7 @@ class PostgresApiTest(unittest.TestCase):
             first_dimension = 1.0 if "River" in text or text == "stream" else 0.0
             return [first_dimension, 1.0 - first_dimension] + [0.0] * 1534, 5
 
-        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real"}), \
+        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real", "CONTEXT_OS_AI_ANSWER_MODEL": "test-answer-model"}), \
              patch("backend.contextos.ai_worker.embed", side_effect=fake_embed), \
              patch("backend.contextos.ai_search.embed", side_effect=fake_embed):
             status, settings = self.call(first, "/v1/ai/settings", "PUT", {
@@ -195,7 +195,7 @@ class PostgresApiTest(unittest.TestCase):
             {"text": "A ring was observed.", "kind": "fact", "source_ids": ["S1"]},
             {"text": "Its cause is unknown.", "kind": "missing", "source_ids": []},
         ]}
-        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real"}), \
+        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real", "CONTEXT_OS_AI_ANSWER_MODEL": "test-answer-model"}), \
              patch("backend.contextos.ai_assistant.generate", return_value=(expected, 100, 50)) as model:
             self.assertEqual(self.call(first, "/v1/ai/settings", "PUT", {
                 "enabled": True, "monthly_token_limit": 100000, "confirm_cloud_processing": True,
@@ -237,7 +237,7 @@ class PostgresApiTest(unittest.TestCase):
             "kind": "note", "title": "Private note", "user_note": "Documented claim",
         }, csrf)[1]["data"]["id"]
         invalid = {"answer": "Unsupported", "claims": [{"text": "Invented", "kind": "fact", "source_ids": ["S99"]}]}
-        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real"}), \
+        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real", "CONTEXT_OS_AI_ANSWER_MODEL": "test-answer-model"}), \
              patch("backend.contextos.ai_assistant.generate", return_value=(invalid, 10, 10)):
             self.call(first, "/v1/ai/settings", "PUT", {
                 "enabled": True, "monthly_token_limit": 100000, "confirm_cloud_processing": True,
@@ -261,7 +261,7 @@ class PostgresApiTest(unittest.TestCase):
         }, csrf)
         def same_vector(_text):
             return [1.0] + [0.0] * 1535, 4
-        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real"}), \
+        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real", "CONTEXT_OS_AI_ANSWER_MODEL": "test-answer-model"}), \
              patch("backend.contextos.ai_worker.embed", side_effect=same_vector):
             self.call(first, "/v1/ai/settings", "PUT", {
                 "enabled": True, "monthly_token_limit": 100000, "confirm_cloud_processing": True,
@@ -301,7 +301,7 @@ class PostgresApiTest(unittest.TestCase):
             self.call(first, f"/v1/organization/memories/{memory_id}", "PUT", {
                 "project_ids": [project], "tag_ids": [], "collection_ids": [],
             }, csrf)
-        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real"}):
+        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real", "CONTEXT_OS_AI_ANSWER_MODEL": "test-answer-model"}):
             self.call(first, "/v1/ai/settings", "PUT", {
                 "enabled": True, "monthly_token_limit": 100000, "confirm_cloud_processing": True,
             }, csrf)
@@ -344,7 +344,7 @@ class PostgresApiTest(unittest.TestCase):
         self.assertEqual(self.call(first, "/v1/ai/suggestions/analyze", "POST", {
             "memory_id": left, "related_memory_id": right,
         }, csrf)[0], 403)
-        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real"}), \
+        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real", "CONTEXT_OS_AI_ANSWER_MODEL": "test-answer-model"}), \
              patch("backend.contextos.ai_analysis.generate", return_value=(proposed, 100, 50)):
             self.call(first, "/v1/ai/settings", "PUT", {
                 "enabled": True, "monthly_token_limit": 100000, "confirm_cloud_processing": True,
@@ -388,7 +388,7 @@ class PostgresApiTest(unittest.TestCase):
         invalid = {"relationship": {"type": "none", "rationale": "", "excerpt_a": "", "excerpt_b": ""},
                    "entities": [{"name": "Invented Company", "type": "organization", "memory_id": memory_id,
                                  "quote": "Invented Company"}]}
-        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real"}), \
+        with patch.dict(os.environ, {"CONTEXT_OS_OPENAI_API_KEY": "test-not-real", "CONTEXT_OS_AI_ANSWER_MODEL": "test-answer-model"}), \
              patch("backend.contextos.ai_analysis.generate", return_value=(invalid, 20, 20)):
             self.call(first, "/v1/ai/settings", "PUT", {
                 "enabled": True, "monthly_token_limit": 100000, "confirm_cloud_processing": True,
