@@ -464,7 +464,7 @@ class MemoryModelTest(unittest.TestCase):
             manifest = json.loads(bundle.read("manifest.json"))
             exported = {row["id"]: row for row in map(json.loads, bundle.read("memories.jsonl").decode().splitlines())}
         self.assertEqual((manifest["version"], manifest["decision_count"], manifest["correction_count"],
-                          manifest["preference_count"], manifest["relationship_count"]), (4, 1, 2, 1, 2))
+                          manifest["preference_count"], manifest["relationship_count"]), (5, 1, 2, 1, 2))
         self.assertEqual((exported[old_plan]["currency"], exported[old_plan]["superseded_by"]), ("superseded", new_plan))
 
         status, result = self.import_archive(target, target_csrf, archive)

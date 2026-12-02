@@ -16,7 +16,7 @@ from .storage import path_for
 
 router = APIRouter(prefix="/v1", tags=["export"])
 EXPORT_ROOT = Path(__file__).resolve().parents[2] / "data" / "exports"
-EXPORT_VERSION = 4
+EXPORT_VERSION = 5
 # Archive file name -> detail table for typed memories (added in version 4).
 TYPED_TABLES = {"decisions": "memory_decisions", "corrections": "memory_corrections",
                 "preferences": "memory_preferences"}
@@ -85,6 +85,15 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
         typed = {name: db.execute(f"SELECT * FROM {table} WHERE account_id = %s ORDER BY memory_id",
                                   (account_id,)).fetchall()
                  for name, table in TYPED_TABLES.items()}
+        packets = db.execute("""SELECT p.id, p.objective, p.mode, p.destination, p.token_budget, p.estimated_tokens,
+            p.include_history, p.include_proposals, p.status, p.active_context, p.created_via, p.approved_at,
+            p.secrets_acknowledged_at, p.created_at, p.updated_at, pr.name AS project_name
+            FROM context_packets p LEFT JOIN projects pr ON pr.id = p.project_id AND pr.account_id = p.account_id
+            WHERE p.account_id = %s ORDER BY p.id""", (account_id,)).fetchall()
+        packet_items = db.execute("""SELECT id, packet_id, section, memory_id, page_number, title, text, included,
+            exclusion_reason, user_edited, reason, trust_label, score, estimated_tokens, ordinal
+            FROM context_packet_items WHERE account_id = %s ORDER BY packet_id, section, ordinal, id""",
+            (account_id,)).fetchall()
         for rows in typed.values():
             for row in rows:
                 row.pop("account_id", None)
@@ -108,6 +117,8 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
             write_jsonl(archive, "annotations.jsonl", annotations)
             for name, rows in typed.items():
                 write_jsonl(archive, f"{name}.jsonl", rows)
+            write_jsonl(archive, "context_packets.jsonl", packets)
+            write_jsonl(archive, "context_packet_items.jsonl", packet_items)
             for asset in assets:
                 source = path_for(asset["object_key"])
                 archive_path = f"originals/{asset['id']}"
@@ -131,6 +142,7 @@ def export_account(background_tasks: BackgroundTasks, session: dict = Depends(cu
                 "relationship_count": len(relationships), "annotation_count": len(annotations),
                 "decision_count": len(typed["decisions"]), "correction_count": len(typed["corrections"]),
                 "preference_count": len(typed["preferences"]),
+                "context_packet_count": len(packets), "context_packet_item_count": len(packet_items),
             }, indent=2).encode("utf-8"))
     except BaseException:
         output.unlink(missing_ok=True)

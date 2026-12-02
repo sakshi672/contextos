@@ -47,6 +47,41 @@ TIME_COLUMNS = {"decided_at", "review_at", "confirmed_at", "created_at", "update
                 "effective_from", "effective_to"}
 
 
+PACKET_SECTIONS = {"corrections", "confirmed_decisions", "rejected_alternatives", "constraints", "preferences",
+                   "conflicts", "open_questions", "assumptions", "evidence", "proposals"}
+TRUST_LABELS = {"confirmed", "evidence", "historical", "proposal", "conflict"}
+EXCLUSIONS = {None, "superseded", "duplicate", "over_budget", "unconfirmed", "out_of_scope", "inactive"}
+
+
+def parse_packets(packets, items, memories):
+    """Validate exported context packets before anything is written."""
+    if len(packets) > MAX_RECORDS or len(items) > MAX_RECORDS * 20:
+        raise ValueError("Too many context packet records")
+    memory_ids = {str(uuid.UUID(row["id"])) for row in memories}
+    packet_ids = set()
+    for row in packets:
+        packet_id = str(uuid.UUID(row["id"]))
+        if (packet_id in packet_ids or not isinstance(row.get("objective"), str) or not 1 <= len(row["objective"]) <= 2000
+                or row.get("mode") not in {"quick", "balanced", "deep", "custom"}
+                or row.get("destination") not in {"generic_ai", "markdown", "json"}
+                or type(row.get("token_budget")) is not int or not 200 <= row["token_budget"] <= 32000
+                or not (row.get("active_context") is None or isinstance(row["active_context"], dict))):
+            raise ValueError("Invalid context packet record")
+        for field in ("created_at", "updated_at"):
+            if row.get(field):
+                timestamp(row[field])
+        packet_ids.add(packet_id)
+    for row in items:
+        if (str(uuid.UUID(row["packet_id"])) not in packet_ids or str(uuid.UUID(row["memory_id"])) not in memory_ids
+                or row.get("section") not in PACKET_SECTIONS or row.get("trust_label") not in TRUST_LABELS
+                or row.get("exclusion_reason") not in EXCLUSIONS
+                or not isinstance(row.get("text"), str) or not 1 <= len(row["text"]) <= 8000
+                or not isinstance(row.get("title"), str) or not 1 <= len(row["title"]) <= 240
+                or not isinstance(row.get("reason"), str) or not 1 <= len(row["reason"]) <= 500
+                or type(row.get("ordinal")) is not int or row["ordinal"] < 0 or type(row.get("included")) is not bool):
+            raise ValueError("Invalid context packet item")
+
+
 def parse_memory_model(memories, typed_rows):
     """Validate memory types, temporal fields, supersession, and typed detail rows."""
     by_id = {}
@@ -218,6 +253,16 @@ def parse_export(raw: bytes):
             elif any(row.get("memory_type", "content") != "content" for row in memories):
                 raise ValueError("Typed memories need export version 4")
             details = parse_memory_model(memories, typed_rows)
+            packets, packet_items = [], []
+            if manifest["version"] >= 5:
+                if not {"context_packets.jsonl", "context_packet_items.jsonl"}.issubset(names):
+                    raise ValueError("Missing context packet records")
+                packets = read_jsonl(archive, "context_packets.jsonl")
+                packet_items = read_jsonl(archive, "context_packet_items.jsonl")
+                if (manifest.get("context_packet_count") != len(packets)
+                        or manifest.get("context_packet_item_count") != len(packet_items)):
+                    raise ValueError("Context packet counts do not match")
+                parse_packets(packets, packet_items, memories)
             if has_context and (manifest.get("relationship_count") != len(relationships)
                     or manifest.get("annotation_count") != len(annotations)):
                 raise ValueError("Context counts do not match")
@@ -279,6 +324,7 @@ def parse_export(raw: bytes):
                 originals[asset["id"]] = body
             context = parse_context(relationships, annotations, memories, contents)
             context["details"] = details
+            context["packets"], context["packet_items"] = packets, packet_items
             # Keyed by the archive's own ID spelling, matching how imported memories are mapped.
             context["supersessions"] = {row["id"]: row["superseded_by"]
                                         for row in memories if row.get("superseded_by")}
@@ -514,7 +560,7 @@ def import_record(account_id, row, contents, passages, assets, originals, organi
 
 
 def restore_context(account_id, context, memory_map, content_map):
-    restored = {"relationships": 0, "annotations": 0, "supersessions": 0, "context_skipped": 0}
+    restored = {"relationships": 0, "annotations": 0, "supersessions": 0, "context_packets": 0, "context_skipped": 0}
     with connection() as db:
         for row in context["relationships"]:
             first = memory_map.get(row["from_memory_id"])
@@ -588,6 +634,37 @@ def restore_context(account_id, context, memory_map, content_map):
             db.execute("""UPDATE memories SET superseded_by = %s, currency = 'superseded'
                 WHERE id = %s AND account_id = %s""", (target_new, target_old, account_id))
             restored["supersessions"] += 1
+        # Packets import as drafts: approval (and its secret check) belongs to the receiving account.
+        for packet in context.get("packets", []):
+            created = timestamp(packet.get("created_at"))
+            if db.execute("""SELECT 1 FROM context_packets WHERE account_id = %s AND objective = %s AND created_at = %s""",
+                          (account_id, packet["objective"], created)).fetchone():
+                continue
+            project = db.execute("SELECT id FROM projects WHERE account_id = %s AND lower(name) = lower(%s)",
+                                 (account_id, packet.get("project_name"))).fetchone() if packet.get("project_name") else None
+            packet_id = uuid.uuid4()
+            db.execute("""INSERT INTO context_packets (id, account_id, project_id, objective, mode, destination, token_budget,
+                estimated_tokens, include_history, include_proposals, active_context, created_via, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (packet_id, account_id, project["id"] if project else None, packet["objective"], packet["mode"],
+                 packet["destination"], packet["token_budget"], max(0, int(packet.get("estimated_tokens") or 0)),
+                 bool(packet.get("include_history")), bool(packet.get("include_proposals")),
+                 json.dumps(packet["active_context"]) if packet.get("active_context") else None,
+                 packet.get("created_via") if packet.get("created_via") in ("web", "token") else "web",
+                 created, timestamp(packet.get("updated_at"))))
+            for item in (row for row in context.get("packet_items", []) if row["packet_id"] == packet["id"]):
+                memory_id = memory_map.get(item["memory_id"])
+                if not memory_id:
+                    restored["context_skipped"] += 1
+                    continue
+                db.execute("""INSERT INTO context_packet_items (id, account_id, packet_id, section, memory_id, page_number,
+                    title, text, included, exclusion_reason, user_edited, reason, trust_label, score, estimated_tokens, ordinal)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (uuid.uuid4(), account_id, packet_id, item["section"], memory_id, item.get("page_number"), item["title"],
+                     item["text"], item["included"], item.get("exclusion_reason"), bool(item.get("user_edited")),
+                     item["reason"], item["trust_label"], float(item.get("score") or 0),
+                     max(0, int(item.get("estimated_tokens") or 0)), item["ordinal"]))
+            restored["context_packets"] += 1
     return restored
 
 
